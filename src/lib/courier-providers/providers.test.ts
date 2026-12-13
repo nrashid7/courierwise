@@ -70,6 +70,7 @@ describe("courier provider parsers", () => {
     });
 
     expect(districts.get("dhaka")?.pickupAreaId).toBe(7);
+    expect(districts.get("dhaka")?.hasDistrictArea).toBe(false);
     expect(quote.body.shopupCharge).toBe(65);
   });
 });

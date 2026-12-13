@@ -49,6 +49,7 @@ interface RedxDistrict {
   name: string;
   pickupAreaId: number;
   deliveryAreaId: number;
+  hasDistrictArea: boolean;
 }
 
 let districtCache:
@@ -65,18 +66,26 @@ export function parseRedxDistricts(payload: unknown) {
   const districts = new Map<string, RedxDistrict>();
   for (const division of tree.body.Divisions) {
     for (const district of division.Districts) {
-      const pickupArea = district.Areas.find(
-        (area) => area.IS_PICKUP_AVAILABLE !== false,
+      // A district-level user selection must not silently map to the first
+      // locality in REDX's list (which can be a remote upazila). Prefer an
+      // area explicitly named for the district; otherwise retain a proxy ID
+      // only so we can show a diagnostic quote without ranking it.
+      const districtArea = district.Areas.find(
+        (area) => normalizedLocationKey(area.NAME) === normalizedLocationKey(district.NAME),
       );
-      const deliveryArea = district.Areas.find(
-        (area) => area.IS_HOME_DELIVERY !== false,
-      );
+      const pickupArea =
+        (districtArea?.IS_PICKUP_AVAILABLE !== false ? districtArea : undefined) ??
+        district.Areas.find((area) => area.IS_PICKUP_AVAILABLE !== false);
+      const deliveryArea =
+        (districtArea?.IS_HOME_DELIVERY !== false ? districtArea : undefined) ??
+        district.Areas.find((area) => area.IS_HOME_DELIVERY !== false);
       if (!pickupArea || !deliveryArea) continue;
 
       const record: RedxDistrict = {
         name: district.NAME,
         pickupAreaId: pickupArea.ID,
         deliveryAreaId: deliveryArea.ID,
+        hasDistrictArea: Boolean(districtArea),
       };
       districts.set(normalizedLocationKey(district.NAME), record);
       districts.set(normalizedLocationKey(carrierDistrictName(district.NAME)), record);
@@ -134,14 +143,17 @@ export async function getRedxQuote(input: LiveQuoteInput): Promise<LiveRateQuote
   if (payload.isError) throw new Error("REDX price source returned an error");
 
   const { shopupCharge, cod } = payload.body;
+  const exactDistrictMatch = from.hasDistrictArea && to.hasDistrictArea;
   return {
     courier_name: "REDX",
     deliveryCharge: shopupCharge,
     codFee: cod,
     total: shopupCharge + cod,
     sourceUrl,
-    notes: "Official live calculator. Delivery and COD charges are VAT inclusive.",
+    notes: exactDistrictMatch
+      ? "Official live calculator using the district-named area. The form only captures district-level locations; confirm the exact locality's availability and fee. Delivery and COD charges are VAT inclusive."
+      : "Official live calculator returned a proxy locality because the form only captures districts. This is not a reliable exact-location quote and is not ranked. Delivery and COD charges are VAT inclusive.",
     checkedAt: new Date().toISOString(),
-    rankEligible: true,
+    rankEligible: exactDistrictMatch,
   };
 }
