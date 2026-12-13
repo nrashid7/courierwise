@@ -56,7 +56,9 @@ function getFreshness(
 ): Freshness | null {
   const raw = lastVerifiedDate ?? lastVerifiedAt;
   if (!raw) return null;
-  const verified = new Date(raw);
+  const verified = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+    ? new Date(`${raw}T12:00:00`)
+    : new Date(raw);
   if (Number.isNaN(verified.getTime())) return null;
   const days = Math.floor((Date.now() - verified.getTime()) / 86_400_000);
   const monthDay = verified.toLocaleDateString("en-US", { month: "short", day: "numeric" });
