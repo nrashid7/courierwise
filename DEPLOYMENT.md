@@ -46,6 +46,8 @@ Before the cutover:
 
 Public reads use the Supabase publishable key and RLS. The Vercel server forwards a client IP only with the private proxy header; the database ignores forwarded IPs without that proof. Do not add a Supabase service-role key to Vercel.
 
+Supabase's static database linter still reports the public `SECURITY DEFINER` RPCs because they are callable with the publishable key. This is intentional for the server-only write/admin gateway: submissions require the private proxy secret, and admin calls require both that secret and the admin passphrase. The live database check rejects calls without proxy proof and accepts the authorized server credentials. The security scan reports no critical findings.
+
 ## Build and run
 
 ```bash
