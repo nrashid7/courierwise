@@ -1,4 +1,4 @@
-CREATE EXTENSION IF NOT EXISTS btree_gist;
+CREATE EXTENSION IF NOT EXISTS btree_gist WITH SCHEMA extensions;
 
 ALTER TABLE public.courier_rate_slabs
   ADD CONSTRAINT courier_rate_slabs_weight_range_chk

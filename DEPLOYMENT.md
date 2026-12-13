@@ -31,6 +31,8 @@ The service-role key is not required by the application. Writes run through vali
 
 Apply all files in `supabase/migrations/` in filename order.
 
+Production uses the isolated Supabase project `courierwise-production` in `ap-southeast-1`. The migration filenames match the applied project migration history. The final migrations add database constraints and indexes, route every submission/admin mutation through validated RPCs, and move `btree_gist` into the Supabase `extensions` schema. The RPC migration stores SHA-256 verifiers for the generated admin and trusted proxy secrets; plaintext values are stored as encrypted Vercel environment variables and in machine-bound DPAPI files under `%LOCALAPPDATA%\CourierWise`.
+
 Before the cutover:
 
 1. Take a Supabase database backup or point-in-time recovery marker.
@@ -40,7 +42,9 @@ Before the cutover:
 5. Submit one synthetic report and one verification through the app.
 6. Confirm both appear in `/admin` with the passphrase.
 
-The latest migration, `20261213030000_close_public_submission_bypass.sql`, removes the direct PostgREST insert path that bypassed server-side honeypot and IP throttling.
+`20261213051650_close_public_submission_bypass.sql` removes the direct PostgREST insert path that bypassed server-side honeypot and IP throttling. `20261213052115_production_rpc_security_boundary.sql` defines the protected write and admin RPCs. `20261213055635_move_btree_gist_to_extensions.sql` clears the Supabase extension-in-public security warning.
+
+Public reads use the Supabase publishable key and RLS. The Vercel server forwards a client IP only with the private proxy header; the database ignores forwarded IPs without that proof. Do not add a Supabase service-role key to Vercel.
 
 ## Build and run
 
