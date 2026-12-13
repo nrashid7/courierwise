@@ -23,9 +23,12 @@ for (const viewport of [
 ]) {
   const page = await browser.newPage({ viewport });
   await page.goto(resultUrl, { waitUntil: "networkidle" });
-  await page.getByText("Official live rates checked just now").waitFor();
+  await page.getByText(/live rates checked now/i).waitFor();
   await page.getByText("REDX", { exact: true }).first().waitFor();
   await page.getByText("Steadfast", { exact: true }).first().waitFor();
+  await page.getByText("eCourier", { exact: true }).first().waitFor();
+  await page.getByText("Paperfly", { exact: true }).first().waitFor();
+  await page.getByText("Reference only", { exact: true }).first().waitFor();
   await page.screenshot({
     path: `${outputPath}${viewport.name}-results.png`,
     fullPage: true,

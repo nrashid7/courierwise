@@ -60,6 +60,9 @@ const CANONICAL_ZONES: CanonicalZone[] = [
   "INTER_DISTRICT",
   "INBOUND_DHAKA",
   "LOCAL_DISTRICT",
+  "SUBURBAN_CROSS_CITY",
+  "SUBURBAN_TO_OUTSIDE",
+  "OUTSIDE_TO_SUBURBAN",
 ];
 
 const MAX_PARCELS = 20;
@@ -75,13 +78,13 @@ export const Route = createFileRoute("/compare")({
       {
         name: "description",
         content:
-          "Enter pickup, destination, weight, and COD amount to compare estimated Pathao, REDX, Steadfast, and Delivery Tiger rates side by side.",
+          "Enter pickup, destination, weight, and COD amount to compare current live courier quotes and official rate-card references.",
       },
       { property: "og:title", content: "Compare courier rates — CourierWise" },
       {
         property: "og:description",
         content:
-          "Enter pickup, destination, weight, and COD amount to compare Pathao, REDX, Steadfast, and Delivery Tiger rates.",
+          "Enter pickup, destination, weight, and COD amount to compare Bangladesh courier rates.",
       },
       { property: "og:url", content: absoluteUrl("/compare") },
     ],
@@ -622,7 +625,7 @@ function BulkResults({
         canonicalZone,
         weight: r.weight,
         codAmount: r.cod,
-      });
+      }).filter((quote) => quote.rankEligible);
       const map: Record<string, number> = {};
       for (const q of quotes) {
         map[q.courier_name] = q.total;
@@ -730,7 +733,7 @@ function BulkResults({
   if (!slabs || couriers.length === 0) {
     return (
       <div className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground">
-        No couriers have published rates covering every parcel for {zoneLabel}.
+        No current official rate cards cover every parcel for {zoneLabel}. Live calculator quotes are available in single-parcel comparison.
       </div>
     );
   }
@@ -821,7 +824,9 @@ function BulkResults({
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-muted-foreground">{verificationLabel}</p>
+        <p className="text-xs text-muted-foreground">
+          {verificationLabel}. Bulk ranking includes only current, official rate cards; live calculator quotes are shown in single-parcel comparison.
+        </p>
         <Button
           type="button"
           variant="outline"

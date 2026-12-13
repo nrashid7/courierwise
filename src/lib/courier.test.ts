@@ -150,5 +150,45 @@ describe("inferZone", () => {
     expect(inferZone("Chattogram", "Sylhet")).toBe("INTER_DISTRICT");
     expect(inferZone("Chattogram", "Chattogram")).toBe("LOCAL_DISTRICT");
     expect(inferZone("Chittagong", "Chattogram")).toBe("LOCAL_DISTRICT");
+    expect(inferZone("Gazipur", "Gazipur")).toBe("LOCAL_DISTRICT");
+    expect(inferZone("Gazipur", "Narayanganj")).toBe("SUBURBAN_CROSS_CITY");
+    expect(inferZone("Savar", "Barishal")).toBe("SUBURBAN_TO_OUTSIDE");
+    expect(inferZone("Barishal", "Savar")).toBe("OUTSIDE_TO_SUBURBAN");
+  });
+});
+
+describe("official rate-card reference rules", () => {
+  it("keeps geographically ambiguous metro prices out of the ranking", () => {
+    const quote = rankSlabQuotes(
+      [
+        slab({
+          courier_name: "eCourier",
+          price: 130,
+          canonical_zone: "OUTSIDE_DHAKA",
+          notes: "Reference only: Outside Dhaka Metro; district selection cannot identify thana/union.",
+        }),
+      ],
+      { ...insideDhaka, canonicalZone: "OUTSIDE_DHAKA" },
+    );
+
+    expect(quote).toHaveLength(1);
+    expect(quote[0].rankEligible).toBe(false);
+  });
+
+  it("applies a published minimum COD fee", () => {
+    const quote = rankSlabQuotes(
+      [
+        slab({
+          courier_name: "eCourier",
+          price: 80,
+          cod_percent: 1,
+          cod_fixed_fee: 10,
+        }),
+      ],
+      { ...insideDhaka, codAmount: 500 },
+    )[0];
+
+    expect(quote.codFee).toBe(10);
+    expect(quote.total).toBe(90);
   });
 });

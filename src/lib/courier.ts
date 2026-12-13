@@ -4,13 +4,23 @@ export type Zone =
   | "Inside Dhaka"
   | "Dhaka Suburbs"
   | "Outside Dhaka"
-  | "Outside Dhaka → Outside Dhaka";
+  | "Outside Dhaka → Outside Dhaka"
+  | "Inbound to Dhaka"
+  | "Within the same district"
+  | "Between Dhaka suburban cities"
+  | "Dhaka suburbs to outside Dhaka"
+  | "Outside Dhaka to Dhaka suburbs";
 
 export const ZONES: Zone[] = [
   "Inside Dhaka",
   "Dhaka Suburbs",
   "Outside Dhaka",
   "Outside Dhaka → Outside Dhaka",
+  "Inbound to Dhaka",
+  "Within the same district",
+  "Between Dhaka suburban cities",
+  "Dhaka suburbs to outside Dhaka",
+  "Outside Dhaka to Dhaka suburbs",
 ];
 
 export const COURIERS = [
@@ -19,6 +29,7 @@ export const COURIERS = [
   "Steadfast",
   "CarryBee",
   "eCourier",
+  "Paperfly",
   "Delivery Tiger",
 ] as const;
 export type CourierName = (typeof COURIERS)[number];
@@ -41,7 +52,10 @@ export type CanonicalZone =
   | "OUTSIDE_DHAKA"
   | "INTER_DISTRICT"
   | "INBOUND_DHAKA"
-  | "LOCAL_DISTRICT";
+  | "LOCAL_DISTRICT"
+  | "SUBURBAN_CROSS_CITY"
+  | "SUBURBAN_TO_OUTSIDE"
+  | "OUTSIDE_TO_SUBURBAN";
 
 export const CANONICAL_ZONE_LABELS: Record<CanonicalZone, string> = {
   INSIDE_DHAKA: "Inside Dhaka",
@@ -50,6 +64,9 @@ export const CANONICAL_ZONE_LABELS: Record<CanonicalZone, string> = {
   INTER_DISTRICT: "Outside Dhaka to Outside Dhaka",
   INBOUND_DHAKA: "Inbound to Dhaka",
   LOCAL_DISTRICT: "Within the same district",
+  SUBURBAN_CROSS_CITY: "Between Dhaka suburban cities",
+  SUBURBAN_TO_OUTSIDE: "Dhaka suburbs to outside Dhaka",
+  OUTSIDE_TO_SUBURBAN: "Outside Dhaka to Dhaka suburbs",
 };
 
 export const VERIFICATION_STATUSES: VerificationStatus[] = [
@@ -146,20 +163,23 @@ export function inferZone(
   const p = locationGroup(pickup);
   const d = locationGroup(destination);
 
+  const pickupLocation = findLocation(pickup);
+  const destinationLocation = findLocation(destination);
+  const sameLocation =
+    (pickupLocation && destinationLocation && pickupLocation.name === destinationLocation.name) ||
+    pickup.trim().toLowerCase() === destination.trim().toLowerCase();
+
   if (p === "dhaka_city" && d === "dhaka_city") return "INSIDE_DHAKA";
   if (p === "dhaka_city" && d === "suburban") return "SUBURBAN";
   if (p === "dhaka_city") return "OUTSIDE_DHAKA";
   if (d === "dhaka_city") return "INBOUND_DHAKA";
-  if (p === "suburban" && d === "suburban") return "SUBURBAN";
-
-  const pickupLocation = findLocation(pickup);
-  const destinationLocation = findLocation(destination);
-  if (
-    (pickupLocation && destinationLocation && pickupLocation.name === destinationLocation.name) ||
-    pickup.trim().toLowerCase() === destination.trim().toLowerCase()
-  ) {
-    return "LOCAL_DISTRICT";
+  if (p === "suburban" && d === "district") return "SUBURBAN_TO_OUTSIDE";
+  if (p === "district" && d === "suburban") return "OUTSIDE_TO_SUBURBAN";
+  if (p === "suburban" && d === "suburban") {
+    return sameLocation ? "LOCAL_DISTRICT" : "SUBURBAN_CROSS_CITY";
   }
+
+  if (sameLocation) return "LOCAL_DISTRICT";
 
   return "INTER_DISTRICT";
 }
@@ -243,6 +263,7 @@ export function rankSlabQuotes(
         slab.source_type === "official" &&
         slab.verification_status === "VERIFIED" &&
         !slab.estimated_flag &&
+        !slab.notes?.startsWith("Reference only:") &&
         sourceAgeDays >= 0 &&
         sourceAgeDays <= 90,
     });
@@ -323,6 +344,9 @@ export function confidenceLabel(slab: CourierRateSlab, overflow = false): {
   if (slab.verification_status === "OUTDATED") {
     return { label: "Needs recheck", tone: "warning" };
   }
+  if (overflow) {
+    return { label: "Estimated", tone: "muted" };
+  }
   if (slab.verification_status === "VERIFIED") {
     const sourceDate = slab.last_verified_at ?? slab.last_verified_date;
     const sourceTime = sourceDate ? new Date(sourceDate).getTime() : Number.NaN;
@@ -337,9 +361,6 @@ export function confidenceLabel(slab: CourierRateSlab, overflow = false): {
       return { label: "Needs recheck", tone: "warning" };
     }
     return { label: "Official rate card", tone: "success" };
-  }
-  if (overflow) {
-    return { label: "Estimated", tone: "muted" };
   }
   if (slab.verification_status === "COMMUNITY_VERIFIED") {
     return { label: "Community sourced", tone: "warning" };

@@ -33,6 +33,8 @@ Apply all files in `supabase/migrations/` in filename order.
 
 Production uses the isolated Supabase project `courierwise-production` in `ap-southeast-1`. The migration filenames match the applied project migration history. The final migrations add database constraints and indexes, route every submission/admin mutation through validated RPCs, and move `btree_gist` into the Supabase `extensions` schema. The RPC migration stores SHA-256 verifiers for the generated admin and trusted proxy secrets; plaintext values are stored as encrypted Vercel environment variables and in machine-bound DPAPI files under `%LOCALAPPDATA%\CourierWise`.
 
+The rate-card refresh migration `20261213063706_courierwise_official_rate_card_refresh.sql` expands directional zones, refreshes Pathao's official slab provenance, and adds eCourier and disputed Paperfly reference rows. `20261213064052_directional_suburban_rate_classes.sql` preserves Pathao's separate suburban-to-district directions. Both have been applied to production and verified by read-only queries. Their changes do not remove or rewrite user submissions.
+
 Before the cutover:
 
 1. Take a Supabase database backup or point-in-time recovery marker.
@@ -87,3 +89,5 @@ Application rollback is safe because the launch change is additive:
 4. Do not reverse the submission-security migration while public traffic is live.
 
 If a migration must be reversed, first stop public writes, export affected rows, and use a separate reviewed migration. Never run an unreviewed destructive SQL rollback.
+
+For the two rate-card refresh migrations, a rollback should restore the four-zone constraint only after the application is rolled back and stop accepting comparisons on the newer directional zones. Remove only the added eCourier/Paperfly rows and the Pathao rows in the newly introduced route zones; restore existing Pathao slab metadata from the pre-change backup before resetting its 2026-05-30 source-check values. Do not delete the rate reports or verification records that reference courier names.

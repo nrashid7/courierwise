@@ -1,6 +1,6 @@
 # CourierWise reuse decision register
 
-Last reviewed: 2026-12-12
+Last reviewed: 2026-12-13
 
 | Component | Existing CourierWise state | Internal / open-source option | Decision | Reason and provenance |
 | --- | --- | --- | --- | --- |
@@ -9,12 +9,15 @@ Last reviewed: 2026-12-12
 | CarryBee public calculator | No integration | `courier-hub` types only; no public calculator implementation found | `BUILD_MINIMAL` | The official calculator calls `GET https://api-merchant.carrybee.com/api/v2/orders/landing-price-calculation`. Implemented a narrow adapter. COD is intentionally excluded when the public fee is unavailable. |
 | Steadfast public calculator | Stored slabs only | OrderShune adapter uses merchant API for booking; `courier-bd-sdk` uses caller-supplied rate cards | `BUILD_MINIMAL` | Official `/pricing` calls `GET /pricing/quote` with transparent district IDs and returns delivery and 1% COD charges. Verified against visible output. |
 | Pathao published rates | Existing stored slabs | OrderShune Pathao adapter is booking-focused; SDK price-plan requires merchant auth | `REUSE_EXISTING` | Official help page updated 2026-05-21 provides ISD, suburbs, OSD and inter-district slabs with 1% COD. No merchant credentials are needed for the public comparison. |
-| Bangladesh geography | 18 hand-entered city labels | `courier-hub` has division/district/thana data; OrderShune has address normalization | `ADAPT_INTERNAL` | Added all 64 districts plus common Banglish aliases without importing a large thana dataset. Provider district IDs are resolved from official public calculators and cached server-side. |
+| eCourier published rates | Listed as a courier but no active slabs | Official public pricing-information page | `BUILD_MINIMAL` | Added the verified inside-Dhaka card with weight increments and minimum COD. Outside-Dhaka metro/Thana distinction is explicit; the district-only selector leaves the outside rate reference-only. |
+| Paperfly pricing | No active official slabs | Official pricing page and merchant terms conflict | `DEFER` | Added disputed reference rows with both sources disclosed; kept them out of ranked comparisons until the operator's contradictions are reconciled. |
+| Bangladesh geography | 18 hand-entered city labels | `courier-hub` has division/district/thana data; OrderShune has address normalization | `ADAPT_INTERNAL` | Added all 64 districts plus common Banglish aliases without importing a large thana dataset. Fixed same-district, cross-suburban, suburb-to-outside and outside-to-suburb routing; expanded the database's allowed directional route classes to preserve Pathao's published distinctions. Provider district IDs are resolved from official public calculators and cached server-side. |
 | Rate provenance and freshness | Slab metadata existed but could overstate verification | OrderShune settlement logic demonstrates strict factual states | `ADAPT_INTERNAL` | Live quotes now override stored slabs and state “Live rate.” Delivery Tiger remains visible but excluded from definitive ranking until official pricing is verified. |
 | Report and verification intake | Supabase policies allowed direct anonymous inserts, bypassing throttling | Existing CourierWise server functions already had validation and throttling | `REUSE_EXISTING` | Revoked public insert grants and removed anonymous insert policies. All submissions now pass through server-only handlers. |
 | Courier booking adapters | Out of scope for the free comparison launch | OrderShune has real Pathao, REDX and Steadfast booking/status flows | `DEFER` | Booking requires merchant credentials and creates external parcels. Do not couple the free app to OrderShune or its production data. |
 | Settlement parsing | Out of scope for launch | OrderShune has synthetic-tested settlement validation and explicit no-guess behavior | `DEFER` | Useful architecture reference for the later paid product; no customer statements or production data were copied. |
-| Scheduled ingestion / `pg_cron` | No scheduled source checks | ChakriFit uses Supabase `pg_cron` and Edge Functions | `ADAPT_INTERNAL` | CourierWise uses a simpler GitHub Actions schedule and Playwright verification. It avoids new database functions and paid infrastructure. |
+| Scheduled source monitoring | Daily GitHub Actions checks for live calculators and a limited source fingerprint | ChakriFit uses Supabase `pg_cron` and Edge Functions | `ADAPT_INTERNAL` | Expanded checks to Pathao, eCourier and Paperfly's official rate pages; source or calculator changes open a single review issue, without auto-publishing changed rates. No new paid service or database scheduler. |
+| Bulk pricing | Existing static-slab comparison | Existing deterministic quote engine | `ADAPT_INTERNAL` | Bulk rankings now require a current, official, rank-eligible card for every parcel; community, disputed, stale and geographic-reference prices cannot be called cheapest. Live provider quote calls remain single-parcel only and are disclosed in the bulk UI. |
 | API Anything | Not a runtime dependency | MIT-licensed traffic discovery tool | `DEFER` | Useful for endpoint discovery, but permanent browser automation would add operational cost and failure modes. Ordinary HTTP adapters are sufficient. |
 | `courier-bd-sdk` | No dependency | MIT; typed Pathao/REDX/Steadfast clients, rate-card helper | `DEFER` | Valuable reference for authenticated future adapters. Its pricing does not solve the public-calculator problem, and adding the package now would duplicate the small live adapters. |
 | `courier-hub` | No dependency | MIT; TypeScript courier types and Bangladesh location data | `DEFER` | Useful comparison and location reference, but its public pricing coverage does not justify another SDK dependency. |
@@ -30,5 +33,7 @@ Last reviewed: 2026-12-12
 - `courier-hub`: `86f90fc49c3f235ba87917e7632408afaec6c4b2` (MIT)
 - `bangladesh-api-docs`: `d9bf44d939dec9f4ef189a729c08b9217bd844f2` (MIT)
 - `api-anything`: `57f0abfa6d81ef2918a8b5210310e719fb6e6144` (MIT)
+
+Current OrderShune research included merged COD reconciliation PR #28 and a review of closed PR #33's settlement validation work (synthetic fixtures only; no merchant records or settlement statements copied). OrderShune booking/status adapters were treated as merchant-authenticated workflows, not as public-pricing evidence. The reuse remains reference/adaptation only, with no shared runtime or production database.
 
 No project secrets, merchant credentials, customer records, or production settlement files were copied.

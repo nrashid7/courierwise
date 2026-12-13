@@ -45,6 +45,16 @@ function zoneToCanonical(zone: string): CanonicalZone {
       return "OUTSIDE_DHAKA";
     case "Outside Dhaka → Outside Dhaka":
       return "INTER_DISTRICT";
+    case "Inbound to Dhaka":
+      return "INBOUND_DHAKA";
+    case "Within the same district":
+      return "LOCAL_DISTRICT";
+    case "Between Dhaka suburban cities":
+      return "SUBURBAN_CROSS_CITY";
+    case "Dhaka suburbs to outside Dhaka":
+      return "SUBURBAN_TO_OUTSIDE";
+    case "Outside Dhaka to Dhaka suburbs":
+      return "OUTSIDE_TO_SUBURBAN";
     default:
       return "INSIDE_DHAKA";
   }

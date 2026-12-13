@@ -51,8 +51,8 @@ function AboutPage() {
               Built so BD merchants can pick the right courier in seconds.
             </h1>
             <p className="mt-4 text-base leading-7 text-muted-foreground sm:text-lg">
-              CourierWise helps Bangladesh f-commerce sellers compare estimated delivery and COD
-              costs across Pathao, REDX, Steadfast, and Delivery Tiger before they book.
+              CourierWise helps Bangladesh sellers compare live courier quotes and published
+              delivery and COD rates before booking. Every price is labelled with its source.
             </p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link to="/compare">
@@ -79,7 +79,7 @@ function AboutPage() {
               </p>
             </div>
             <div className="mt-3 grid gap-2 sm:grid-cols-3 lg:grid-cols-1">
-              <Signal label="Couriers" value="4" />
+              <Signal label="Current pricing sources" value="5" />
               <Signal label="Modes" value="Single + bulk" />
               <Signal label="Ranking" value="Lowest total" />
             </div>

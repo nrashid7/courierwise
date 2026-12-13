@@ -17,7 +17,17 @@ const slabSchema = z.object({
   courier_name: z.string().min(1).max(100),
   zone: z.string().min(1).max(100),
   canonical_zone: z
-    .enum(["INSIDE_DHAKA", "SUBURBAN", "OUTSIDE_DHAKA", "INTER_DISTRICT"])
+    .enum([
+      "INSIDE_DHAKA",
+      "SUBURBAN",
+      "OUTSIDE_DHAKA",
+      "INTER_DISTRICT",
+      "INBOUND_DHAKA",
+      "LOCAL_DISTRICT",
+      "SUBURBAN_CROSS_CITY",
+      "SUBURBAN_TO_OUTSIDE",
+      "OUTSIDE_TO_SUBURBAN",
+    ])
     .default("INSIDE_DHAKA"),
   min_weight: z.number().min(0).max(1000),
   max_weight: z.number().min(0).max(1000),

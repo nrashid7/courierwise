@@ -78,7 +78,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
   head: () => {
     const title = "CourierWise";
     const description =
-      "Independent courier rate comparison tool for Bangladesh e-commerce and f-commerce sellers — Pathao, REDX, Steadfast, Delivery Tiger.";
+      "Independent courier rate comparison tool for Bangladesh e-commerce sellers — live REDX, Steadfast and CarryBee quotes, plus verified Pathao and eCourier rate cards.";
     const siteUrl = SITE_URL;
     const ogImage = absoluteUrl("/og-image.png");
     return {
@@ -119,7 +119,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
             url: siteUrl,
             logo: ogImage,
             description:
-              "Courier rate comparison service for Bangladesh f-commerce sellers, comparing Pathao, REDX, Steadfast, and Delivery Tiger.",
+              "Courier rate comparison for Bangladesh sellers with live calculator quotes, published rate cards, and clear source status.",
           }),
         },
       ],

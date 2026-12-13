@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  issues: write
 
 concurrency:
   group: live-courier-check
@@ -25,3 +26,15 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: node scripts/check-published-rate-cards.mjs
       - run: node scripts/verify-live-couriers.mjs
+      - name: Open a review issue when a courier source changes
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          existing=$(gh issue list --repo "$GH_REPO" --state open --search 'Official courier pricing needs review' --json url --jq '.[0].url // empty')
+          if [ -z "$existing" ]; then
+            gh issue create --repo "$GH_REPO" \
+              --title "Official courier pricing needs review" \
+              --body "The scheduled CourierWise source or live calculator check failed. Inspect the workflow logs, review the affected official source, update the evidence and rate data, then close this issue. No rates are changed automatically."
+          fi

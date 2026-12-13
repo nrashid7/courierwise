@@ -43,6 +43,9 @@ const CANONICAL_ZONE_ENUM = [
   "INTER_DISTRICT",
   "INBOUND_DHAKA",
   "LOCAL_DISTRICT",
+  "SUBURBAN_CROSS_CITY",
+  "SUBURBAN_TO_OUTSIDE",
+  "OUTSIDE_TO_SUBURBAN",
 ] as const;
 
 type Freshness = {
@@ -204,7 +207,7 @@ function ResultsPage() {
     (quote) => quote.total == null,
   );
   const unavailableLiveProviders = Object.keys(liveQuery.data?.providerErrors ?? {});
-  const hasEstimated = referenceQuotes.length > 0;
+  const hasReferenceQuotes = referenceQuotes.length > 0;
 
 
   const weightOverLimit = search.weight > 10;
@@ -343,16 +346,17 @@ function ResultsPage() {
         </p>
 
 
-        {hasEstimated && (
+        {hasReferenceQuotes && (
           <div
             role="alert"
             className="mt-3 flex items-start gap-2 rounded-xl border border-warning/40 bg-warning/10 px-3 py-2 text-xs font-medium text-warning-foreground"
           >
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
             <p>
-              Only cards in “Current route quotes” are live or recently checked
-              official prices. Other cards are older rate cards or community
-              references; confirm them with the courier before booking. You can
+              Only cards in “Current route quotes” are eligible for the current
+              price ranking. Reference cards may be older, disputed, or use a
+              location category the form cannot distinguish; confirm them with
+              the courier before booking. You can
               <strong> submit a correction</strong> from any reference card.
             </p>
           </div>
@@ -589,7 +593,7 @@ function ResultCard({
 
       {!quote.rankEligible && (
         <p className="mt-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
-          Reference only. This price was not checked live and is excluded from the current-price ranking.
+          Reference only. This price is excluded from the current-price ranking.
         </p>
       )}
 

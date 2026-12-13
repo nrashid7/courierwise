@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
 
 const hashFile = new URL("./rate-source-hashes.json", import.meta.url);
 
@@ -43,19 +43,48 @@ async function pathaoFingerprint() {
 }
 
 async function eCourierFingerprint() {
-  const html = await fetchText("https://ecourier.com.bd/resources/");
-  const links = [...html.matchAll(/href=["']([^"']+\.pdf)["']/gi)]
-    .map((match) => match[1])
-    .sort();
-  if (links.length === 0) throw new Error("eCourier resource documents changed shape");
-  return sha256(links.join("\n"));
+  const html = await fetchText("https://ecourier.com.bd/pricing-information/");
+  const text = visibleText(html);
+  const start = text.indexOf("Inside Dhaka (Next Day Standard)");
+  const end = text.indexOf("COD (Inside)", start);
+  if (start < 0 || end <= start) throw new Error("eCourier pricing table changed shape");
+  return sha256(text.slice(start, text.indexOf("Bulk order will start", end) + 80));
+}
+
+async function fingerprint(url, startMarker, endMarker, source) {
+  const text = visibleText(await fetchText(url));
+  const start = text.indexOf(startMarker);
+  const end = text.indexOf(endMarker, start);
+  if (start < 0 || end <= start) throw new Error(`${source} rate card changed shape`);
+  return sha256(text.slice(start, end));
 }
 
 const expected = JSON.parse(await readFile(hashFile, "utf8"));
 const actual = {
   pathaoPublishedRateCard: await pathaoFingerprint(),
-  eCourierPublicDocuments: await eCourierFingerprint(),
+  pathaoCourierPage: await fingerprint(
+    "https://pathao.com/courier/?lang=en",
+    "Courier Charge Plans",
+    "Powering growth for amazing businesses",
+    "Pathao courier pricing",
+  ),
+  eCourierPublishedRateCard: await eCourierFingerprint(),
+  paperflyPublishedPricing: await sha256(
+    visibleText(await fetchText("https://paperfly.com.bd/pricing")),
+  ),
+  paperflyTermsRateSchedule: await fingerprint(
+    "https://www.paperfly.com.bd/terms",
+    "Schedule of Charges",
+    "Merchant Account Deactivation Process",
+    "Paperfly terms",
+  ),
 };
+
+if (process.argv.includes("--write-hashes")) {
+  await writeFile(hashFile, `${JSON.stringify(actual, null, 2)}\n`);
+  console.log("Stored reviewed official-source fingerprints.");
+  process.exit(0);
+}
 
 let changed = false;
 for (const [source, hash] of Object.entries(actual)) {
