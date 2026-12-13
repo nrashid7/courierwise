@@ -17,7 +17,7 @@ Copy `.env.example` to `.env` and fill:
 | --- | --- | --- |
 | `SUPABASE_URL` | server | Supabase project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | server | Public key used by SSR reads |
-| `SUPABASE_SERVICE_ROLE_KEY` | server secret | Admin and submission writes |
+| `SUPABASE_PROXY_SECRET` | server secret | Signs trusted proxy IPs to the database RPC layer |
 | `ADMIN_PASSPHRASE` | server secret | Temporary admin gate |
 | `VITE_SUPABASE_URL` | public | Browser Supabase URL |
 | `VITE_SUPABASE_PUBLISHABLE_KEY` | public | Browser publishable key |
@@ -25,7 +25,7 @@ Copy `.env.example` to `.env` and fill:
 | `VITE_PLAUSIBLE_DOMAIN` | optional public | Plausible domain |
 | `VITE_GA4_ID` | optional public | GA4 measurement ID |
 
-Never expose the service-role key to `VITE_*` variables.
+The service-role key is not required by the application. Writes run through validated security-definer RPCs and the public Supabase key.
 
 ## Database
 

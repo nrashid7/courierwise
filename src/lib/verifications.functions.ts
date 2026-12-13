@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { callServerRpc } from "@/integrations/supabase/client.server";
 
 function checkAdmin(passphrase: string) {
   const expected = process.env.ADMIN_PASSPHRASE;
@@ -48,7 +48,7 @@ const submitSchema = z.object({
 });
 
 export const submitVerification = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => {
+  .validator((input: unknown) => {
     const parsed = submitSchema.safeParse(input);
     if (!parsed.success) {
       const msg = parsed.error.issues[0]?.message ?? "Invalid submission";
@@ -63,46 +63,36 @@ export const submitVerification = createServerFn({ method: "POST" })
       getRequestHeader("cf-connecting-ip") ??
       getRequestHeader("x-forwarded-for")?.split(",")[0]?.trim() ??
       "unknown";
-    const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const { count } = await supabaseAdmin
-      .from("submission_throttle_log")
-      .select("id", { count: "exact", head: true })
-      .eq("ip", ip)
-      .eq("kind", "verification")
-      .gte("created_at", since);
-    if ((count ?? 0) >= 5) {
-      throw new Error("Too many submissions from your network. Please try again later.");
-    }
-    await supabaseAdmin
-      .from("submission_throttle_log")
-      .insert({ ip, kind: "verification" });
-    const { error } = await supabaseAdmin
-      .from("rate_verifications")
-      .insert({ ...data, status: "pending" });
-    if (error) {
-      console.error("[db error]", error);
-      throw new Error("A database error occurred. Please try again.");
-    }
+    await callServerRpc(
+      "submit_rate_verification",
+      {
+        p_slab_id: data.slab_id,
+        p_courier_name: data.courier_name,
+        p_zone: data.zone,
+        p_weight: data.weight,
+        p_submitted_price: data.submitted_price,
+        p_evidence_url: data.evidence_url,
+        p_submitter_contact: data.submitter_contact,
+        p_notes: data.notes,
+      },
+      ip,
+    );
     return { ok: true };
   });
 
 export const listVerifications = createServerFn({ method: "POST" })
-  .inputValidator((input: { passphrase: string }) => input)
+  .validator((input: { passphrase: string }) => input)
   .handler(async ({ data }) => {
     checkAdmin(data.passphrase);
-    const { data: rows, error } = await supabaseAdmin
-      .from("rate_verifications")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (error) {
-      console.error("[db error]", error);
-      throw new Error("A database error occurred. Please try again.");
-    }
-    return { verifications: (rows ?? []) as unknown as RateVerification[] };
+    const verifications = await callServerRpc<RateVerification[]>(
+      "admin_list_rate_verifications",
+      { p_passphrase: data.passphrase },
+    );
+    return { verifications: verifications ?? [] };
   });
 
 export const updateVerificationStatus = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z
       .object({
         passphrase: z.string(),
@@ -113,13 +103,10 @@ export const updateVerificationStatus = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     checkAdmin(data.passphrase);
-    const { error } = await supabaseAdmin
-      .from("rate_verifications")
-      .update({ status: data.status })
-      .eq("id", data.id);
-    if (error) {
-      console.error("[db error]", error);
-      throw new Error("A database error occurred. Please try again.");
-    }
+    await callServerRpc("admin_update_verification_status", {
+      p_passphrase: data.passphrase,
+      p_id: data.id,
+      p_status: data.status,
+    });
     return { ok: true };
   });

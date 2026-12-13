@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { callServerRpc } from "@/integrations/supabase/client.server";
+import type { CourierRateSlab } from "@/lib/courier";
 
 function checkAdmin(passphrase: string) {
   const expected = process.env.ADMIN_PASSPHRASE;
@@ -47,24 +48,17 @@ const slabSchema = z.object({
 });
 
 export const listAllSlabs = createServerFn({ method: "POST" })
-  .inputValidator((input: { passphrase: string }) => input)
+  .validator((input: { passphrase: string }) => input)
   .handler(async ({ data }) => {
     checkAdmin(data.passphrase);
-    const { data: rows, error } = await supabaseAdmin
-      .from("courier_rate_slabs")
-      .select("*")
-      .order("courier_name")
-      .order("zone")
-      .order("min_weight");
-    if (error) {
-      console.error("[slabs.listAllSlabs] db error:", error);
-      throw new Error("A database error occurred. Please try again.");
-    }
-    return { slabs: rows ?? [] };
+    const slabs = await callServerRpc<CourierRateSlab[]>("admin_list_slabs", {
+      p_passphrase: data.passphrase,
+    });
+    return { slabs: slabs ?? [] };
   });
 
 export const upsertSlab = createServerFn({ method: "POST" })
-  .inputValidator((input: { passphrase: string; id?: string; slab: unknown }) => ({
+  .validator((input: { passphrase: string; id?: string; slab: unknown }) => ({
     passphrase: String(input.passphrase),
     id: input.id,
     slab: slabSchema.parse(input.slab),
@@ -75,81 +69,33 @@ export const upsertSlab = createServerFn({ method: "POST" })
       throw new Error("max_weight must be greater than min_weight");
     }
 
-    const { data: existing, error: exErr } = await supabaseAdmin
-      .from("courier_rate_slabs")
-      .select("id, min_weight, max_weight")
-      .eq("courier_name", data.slab.courier_name)
-      .eq("zone", data.slab.zone);
-    if (exErr) {
-      console.error("[slabs.upsertSlab] overlap check error:", exErr);
-      throw new Error("A database error occurred. Please try again.");
-    }
-
-    const overlaps = (existing ?? []).some((row) => {
-      if (data.id && row.id === data.id) return false;
-      return (
-        Number(row.min_weight) < data.slab.max_weight &&
-        Number(row.max_weight) > data.slab.min_weight
-      );
+    await callServerRpc("admin_upsert_slab", {
+      p_passphrase: data.passphrase,
+      p_id: data.id ?? null,
+      p_slab: data.slab,
     });
-    if (overlaps) {
-      throw new Error(
-        "This slab overlaps with an existing slab for this courier and zone.",
-      );
-    }
-
-    const payload = {
-      ...data.slab,
-      last_verified_at: new Date().toISOString(),
-    };
-
-    if (data.id) {
-      const { error } = await supabaseAdmin
-        .from("courier_rate_slabs")
-        .update({ ...payload, updated_at: new Date().toISOString() })
-        .eq("id", data.id);
-      if (error) {
-      console.error("[db error]", error);
-      throw new Error("A database error occurred. Please try again.");
-    }
-    } else {
-      const { error } = await supabaseAdmin
-        .from("courier_rate_slabs")
-        .insert(payload);
-      if (error) {
-      console.error("[db error]", error);
-      throw new Error("A database error occurred. Please try again.");
-    }
-    }
     return { ok: true };
   });
 
 export const deleteSlab = createServerFn({ method: "POST" })
-  .inputValidator((input: { passphrase: string; id: string }) => input)
+  .validator((input: { passphrase: string; id: string }) => input)
   .handler(async ({ data }) => {
     checkAdmin(data.passphrase);
-    const { error } = await supabaseAdmin
-      .from("courier_rate_slabs")
-      .delete()
-      .eq("id", data.id);
-    if (error) {
-      console.error("[db error]", error);
-      throw new Error("A database error occurred. Please try again.");
-    }
+    await callServerRpc("admin_delete_slab", {
+      p_passphrase: data.passphrase,
+      p_id: data.id,
+    });
     return { ok: true };
   });
 
 export const toggleSlabActive = createServerFn({ method: "POST" })
-  .inputValidator((input: { passphrase: string; id: string; active: boolean }) => input)
+  .validator((input: { passphrase: string; id: string; active: boolean }) => input)
   .handler(async ({ data }) => {
     checkAdmin(data.passphrase);
-    const { error } = await supabaseAdmin
-      .from("courier_rate_slabs")
-      .update({ active: data.active, updated_at: new Date().toISOString() })
-      .eq("id", data.id);
-    if (error) {
-      console.error("[db error]", error);
-      throw new Error("A database error occurred. Please try again.");
-    }
+    await callServerRpc("admin_toggle_slab", {
+      p_passphrase: data.passphrase,
+      p_id: data.id,
+      p_active: data.active,
+    });
     return { ok: true };
   });

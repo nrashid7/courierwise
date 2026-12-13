@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { callServerRpc } from "@/integrations/supabase/client.server";
 
 function checkAdmin(passphrase: string) {
   const expected = process.env.ADMIN_PASSPHRASE;
@@ -23,22 +23,17 @@ export interface RateReport {
 }
 
 export const listRateReports = createServerFn({ method: "POST" })
-  .inputValidator((input: { passphrase: string }) => input)
+  .validator((input: { passphrase: string }) => input)
   .handler(async ({ data }) => {
     checkAdmin(data.passphrase);
-    const { data: rows, error } = await supabaseAdmin
-      .from("rate_reports")
-      .select("*")
-      .order("created_at", { ascending: false });
-    if (error) {
-      console.error("[db error]", error);
-      throw new Error("A database error occurred. Please try again.");
-    }
-    return { reports: (rows ?? []) as unknown as RateReport[] };
+    const reports = await callServerRpc<RateReport[]>("admin_list_rate_reports", {
+      p_passphrase: data.passphrase,
+    });
+    return { reports: reports ?? [] };
   });
 
 export const markReportReviewed = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z
       .object({
         passphrase: z.string(),
@@ -49,13 +44,10 @@ export const markReportReviewed = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     checkAdmin(data.passphrase);
-    const { error } = await supabaseAdmin
-      .from("rate_reports")
-      .update({ reviewed: data.reviewed })
-      .eq("id", data.id);
-    if (error) {
-      console.error("[db error]", error);
-      throw new Error("A database error occurred. Please try again.");
-    }
+    await callServerRpc("admin_mark_report_reviewed", {
+      p_passphrase: data.passphrase,
+      p_id: data.id,
+      p_reviewed: data.reviewed,
+    });
     return { ok: true };
   });

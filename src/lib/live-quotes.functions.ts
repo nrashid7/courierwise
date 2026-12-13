@@ -54,7 +54,7 @@ async function loadLiveQuotes(data: z.infer<typeof inputSchema>) {
 }
 
 export const getLiveCourierQuotes = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => inputSchema.parse(input))
+  .validator((input: unknown) => inputSchema.parse(input))
   .handler(async ({ data }) => {
     const cacheKey = [
       data.pickup.toLowerCase(),

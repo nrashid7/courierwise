@@ -6,6 +6,24 @@ import { defineConfig } from "vite";
 import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig({
+  environments: {
+    client: {
+      build: {
+        rollupOptions: {
+          input: {
+            index: "virtual:tanstack-start-client-entry",
+          },
+        },
+      },
+    },
+    ssr: {
+      build: {
+        rollupOptions: {
+          input: "src/server.ts",
+        },
+      },
+    },
+  },
   plugins: [
     tsconfigPaths(),
     tailwindcss(),
@@ -16,7 +34,7 @@ export default defineConfig({
     }),
     viteReact(),
     nitro({
-      preset: "node-server",
+      preset: process.env.VERCEL ? "vercel" : "node-server",
     }),
   ],
 });

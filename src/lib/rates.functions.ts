@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
+import { callServerRpc } from "@/integrations/supabase/client.server";
 
 const reportSchema = z.object({
   courier_name: z.string().min(1).max(100),
@@ -15,7 +15,7 @@ const reportSchema = z.object({
 });
 
 export const submitRateReport = createServerFn({ method: "POST" })
-  .inputValidator((input: unknown) => {
+  .validator((input: unknown) => {
     const parsed = reportSchema.safeParse(input);
     if (!parsed.success) {
       const msg = parsed.error.issues[0]?.message ?? "Invalid submission";
@@ -30,23 +30,19 @@ export const submitRateReport = createServerFn({ method: "POST" })
       getRequestHeader("cf-connecting-ip") ??
       getRequestHeader("x-forwarded-for")?.split(",")[0]?.trim() ??
       "unknown";
-    const since = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-    const { count } = await supabaseAdmin
-      .from("submission_throttle_log")
-      .select("id", { count: "exact", head: true })
-      .eq("ip", ip)
-      .eq("kind", "report")
-      .gte("created_at", since);
-    if ((count ?? 0) >= 5) {
-      throw new Error("Too many reports from your network. Please try again later.");
-    }
-    await supabaseAdmin
-      .from("submission_throttle_log")
-      .insert({ ip, kind: "report" });
-    const { error } = await supabaseAdmin.from("rate_reports").insert(data);
-    if (error) {
-      console.error("[db error]", error);
-      throw new Error("A database error occurred. Please try again.");
-    }
+    await callServerRpc(
+      "submit_rate_report",
+      {
+        p_courier_name: data.courier_name,
+        p_zone: data.zone,
+        p_issue: data.issue,
+        p_actual_amount: data.actual_amount,
+        p_user_weight: data.user_weight,
+        p_user_cod_amount: data.user_cod_amount,
+        p_screenshot_note: data.screenshot_note,
+        p_reporter_contact: data.reporter_contact,
+      },
+      ip,
+    );
     return { ok: true };
   });

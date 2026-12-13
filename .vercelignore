@@ -1,0 +1,13 @@
+.git
+.github
+.lovable
+.output
+.smoke
+.tanstack
+.vercel
+.wrangler
+dist
+node_modules
+.env
+.env.*
+*.log

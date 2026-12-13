@@ -66,7 +66,7 @@ npm run verify:live
 
 - Public rate data is read-only to anonymous users.
 - Rate reports and verifications are accepted only through server functions with validation, honeypot checks, and IP throttling.
-- The service-role key is used only in `.server.ts` modules.
+- Writes use validated security-definer RPCs backed by the public Supabase key; no service-role key is deployed to Vercel.
 - Admin access remains a temporary shared passphrase and should be replaced by Supabase Auth before adding staff.
 
 ## Deployment
