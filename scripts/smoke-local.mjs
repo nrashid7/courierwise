@@ -34,4 +34,8 @@ for (const viewport of [
   await page.close();
 }
 
-await browser.close();
+await Promise.race([
+  browser.close().catch(() => undefined),
+  new Promise((resolve) => setTimeout(resolve, 3_000)),
+]);
+process.exit(0);

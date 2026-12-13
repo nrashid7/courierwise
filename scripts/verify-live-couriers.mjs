@@ -106,6 +106,13 @@ try {
   );
 
   console.log(JSON.stringify({ ok: true, checkedAt: new Date().toISOString(), evidence }, null, 2));
+} catch (error) {
+  console.error(error);
+  process.exitCode = 1;
 } finally {
-  await browser.close();
+  await Promise.race([
+    browser.close().catch(() => undefined),
+    new Promise((resolve) => setTimeout(resolve, 3_000)),
+  ]);
+  process.exit(process.exitCode ?? 0);
 }
