@@ -1,105 +1,89 @@
 # CourierWise
 
-CourierWise is a mobile-first web app that helps Bangladesh f-commerce sellers
-compare estimated parcel delivery costs across **Pathao**, **REDX**,
-**Steadfast**, and **Delivery Tiger** before booking a courier.
+CourierWise is a free, independent courier comparison app for Bangladesh. It combines live public calculator quotes with reviewed published rates so merchants can compare delivery and COD costs before booking.
 
-Sellers enter parcel details (zone, weight, COD amount), and the app returns a
-ranked list of estimated charges using a manually maintained slab-based rate
-table. The cheapest courier is highlighted.
+## Current courier status
 
-## Tech stack
-
-- **Framework:** TanStack Start v1 (React 19, Vite 7, SSR)
-- **Routing:** TanStack Router (file-based routes in `src/routes/`)
-- **Data:** TanStack Query
-- **UI:** Tailwind CSS v4 + shadcn/ui + lucide-react
-- **Backend:** Lovable Cloud (Supabase Postgres + RLS)
-- **Server logic:** `createServerFn` (TanStack server functions)
-
-## Required environment variables
-
-Provided automatically by Lovable Cloud:
-
-| Variable | Where | Purpose |
+| Courier | Acquisition method | Status |
 | --- | --- | --- |
-| `VITE_SUPABASE_URL` | client + server | Supabase project URL |
-| `VITE_SUPABASE_PUBLISHABLE_KEY` | client | Public/anon Supabase key |
-| `SUPABASE_URL` | server | Same URL for server fns |
-| `SUPABASE_PUBLISHABLE_KEY` | server | Same publishable key |
-| `SUPABASE_SERVICE_ROLE_KEY` | server only | Admin writes (server fns) |
+| REDX | Official public charge calculator | Live-tested |
+| CarryBee | Official public calculator API | Live-tested for prepaid delivery; public COD fee unavailable |
+| Steadfast | Official public pricing calculator | Live-tested, including 1% COD |
+| Pathao | Official published rate card | Published rates verified 2026-05-21 |
+| Delivery Tiger | Community reference rates | Reference only; excluded from definitive ranking |
+| eCourier | Official public rate card not located | Deferred until verified |
+| Paperfly | Conflicts unresolved | Deferred |
 
-Set manually as a secret:
+Live results take priority over stored slabs. If an official source fails, CourierWise falls back to the last reviewed rate data and labels the result honestly.
 
-| Variable | Purpose |
-| --- | --- |
-| `ADMIN_PASSPHRASE` | Gates `/admin` slab & report management |
+See [courier live evidence](docs/courier-live-evidence.md) and the [reuse decision register](docs/reuse-decision-register.md).
 
-## Rate table logic
+## Stack
 
-Rates live in the `courier_rate_slabs` table. Each row defines a weight slab
-for one courier + zone:
+- TanStack Start, React 19, Vite 7
+- Tailwind CSS 4 and shadcn/ui
+- Supabase Postgres for reviewed rates, reports, and verifications
+- Nitro Node server preset for standalone hosting
+- Vitest for unit and parser tests
+- Playwright for scheduled live-calculator verification
 
-- `courier_name`, `zone`
-- `min_weight`, `max_weight` (kg) — slab is matched when
-  `min_weight < weight <= max_weight` (when `min_weight = 0`, the lower bound
-  is inclusive)
-- `price` (BDT) — base delivery charge for the slab
-- `cod_percent`, `cod_fixed_fee` — COD fee is
-  `max(cod_fixed_fee, cod_amount * cod_percent / 100)`
-- `active` — public results only include active slabs
-- `notes`, `source_url`, `last_verified_date` — provenance
+## Local setup
 
-Total = `price + cod_fee`. The slab selector sorts each courier's slabs by
-`min_weight` ascending and picks the first matching slab.
+Requirements: Node.js 22.12+, Bun 1.2+, and a Supabase project.
 
-User-reported corrections land in `rate_reports`.
+```bash
+bun install --frozen-lockfile
+cp .env.example .env
+# Fill .env, then apply supabase/migrations in filename order.
+npm run dev
+```
 
-### Row-level security
+The app runs at `http://localhost:3000` by default.
 
-- `courier_rate_slabs` — public can `SELECT` only `active = true`. No public
-  insert/update/delete. Writes go through `src/lib/slabs.functions.ts` gated
-  by `ADMIN_PASSPHRASE`.
-- `rate_reports` — public can `INSERT` only (with length validation). No
-  public read/update/delete. Reads + reviewed-status updates go through
-  `src/lib/reports.functions.ts` gated by `ADMIN_PASSPHRASE`.
+## Quality checks
 
-## Launch checklist
+```bash
+npm run typecheck
+npm run lint
+npm test
+npm run build
+npm run verify:live
+```
 
-- [ ] Replace seed slab rows with verified merchant rates per courier and zone
-- [ ] Confirm `ADMIN_PASSPHRASE` is set in Lovable Cloud secrets
-- [ ] Visit `/admin`, unlock, review/edit all slabs, set
-      `last_verified_date`
-- [ ] Verify `/compare` → `/results` flow on mobile + desktop
-- [ ] Confirm sample-rate disclaimer banner appears on `/results`
-- [ ] Submit a test rate report and confirm it shows in `/admin` reports
-- [ ] Replace `console.log` in `src/lib/analytics.ts` with a real analytics
-      provider
-- [ ] Publish via Lovable
+`npm run check` runs typecheck, lint, tests, and the production build. `verify:live` drives the REDX, CarryBee, and Steadfast public calculators in a real browser and checks the captured responses against visible output.
+
+## Pricing behavior
+
+- Single quotes merge reviewed Supabase slabs with successful live provider quotes.
+- A live quote overrides a stored slab for the same courier.
+- Missing slab gaps return no quote; extrapolation is allowed only above the largest published slab and only when an extra-kg price exists.
+- Delivery Tiger stays visible as a reference quote but cannot become “Cheapest.”
+- CarryBee delivery is shown for prepaid comparisons. It is excluded when COD is requested because CarryBee does not publish the COD fee in its calculator.
+- Route inference distinguishes Dhaka outbound, inbound to Dhaka, local district, suburban, and inter-district routes.
+- Inputs are limited to 0.1–50 kg and BDT 0–100,000 COD.
+
+## Security
+
+- Public rate data is read-only to anonymous users.
+- Rate reports and verifications are accepted only through server functions with validation, honeypot checks, and IP throttling.
+- The service-role key is used only in `.server.ts` modules.
+- Admin access remains a temporary shared passphrase and should be replaced by Supabase Auth before adding staff.
+
+## Deployment
+
+The build emits a standalone Node server at `.output/server/index.mjs`:
+
+```bash
+npm run build
+npm start
+```
+
+Set `VITE_SITE_URL` to the final public origin so canonical and social metadata use the correct domain. Full hosting, migration, smoke-test, and rollback steps are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Known limitations
 
-- Rates are **estimates** based on a hand-maintained table; no live courier
-  API integration.
-- No user accounts, no booking, no payment, no parcel tracking.
-- No image upload for "Report wrong rate" (note field only).
-- Admin gate is a shared passphrase, not per-user auth.
-- Analytics is a `console.log` placeholder — swap in a real SDK before launch.
-
-## Pre-launch checklist
-
-- [ ] Rotate the Supabase publishable key (Lovable Cloud → Project settings)
-- [ ] Set a strong `ADMIN_PASSPHRASE` secret in Lovable Cloud
-- [ ] Verify RLS policies:
-  - `courier_rate_slabs`: public SELECT (active only), no public writes
-  - `rate_reports` / `rate_verifications`: INSERT only, no public reads
-  - `submission_throttle_log`: `service_role` only
-- [ ] Drop a real Open Graph image at `public/og-image.png` (1200×630)
-- [ ] Update `public/sitemap.xml` and `public/robots.txt` if domain changes
-- [ ] Mobile QA: `/`, `/compare`, `/results`, `/admin` on 360px / 414px widths
-- [ ] Confirm `.env` is gitignored and no real keys are committed
-- [ ] Confirm all admin mutations go through server functions (service-role only)
-
-## Security note
-
-If credentials were ever committed historically, rotate them immediately even after removal. Removing a file from the working tree does not purge it from prior Git history — assume any value that ever appeared in a committed `.env` is compromised and must be rotated at the source (Supabase, third-party providers, admin passphrase, etc.).
+- eCourier and Paperfly remain disabled until their current official rates can be verified.
+- CarryBee COD fees require the merchant panel or an authorized response.
+- Bulk comparison uses the reviewed slab engine; it does not fan out live HTTP requests for up to 20 rows.
+- Admin authentication is not yet per-user.
+- The public sitemap and robots file still use the current deployment origin and must be updated with the final domain.

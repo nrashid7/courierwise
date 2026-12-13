@@ -1,0 +1,83 @@
+# CourierWise deployment
+
+CourierWise builds as a standalone TanStack Start application with Nitro using the Node server preset. It does not depend on Lovable at build or runtime.
+
+## Requirements
+
+- Node.js 22.12 or newer
+- Bun 1.2 or newer for the lockfile
+- A Supabase project
+- HTTPS and a reverse proxy in front of the Node process
+
+## Environment
+
+Copy `.env.example` to `.env` and fill:
+
+| Variable | Visibility | Purpose |
+| --- | --- | --- |
+| `SUPABASE_URL` | server | Supabase project URL |
+| `SUPABASE_PUBLISHABLE_KEY` | server | Public key used by SSR reads |
+| `SUPABASE_SERVICE_ROLE_KEY` | server secret | Admin and submission writes |
+| `ADMIN_PASSPHRASE` | server secret | Temporary admin gate |
+| `VITE_SUPABASE_URL` | public | Browser Supabase URL |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | public | Browser publishable key |
+| `VITE_SITE_URL` | public | Canonical public origin, no trailing slash |
+| `VITE_PLAUSIBLE_DOMAIN` | optional public | Plausible domain |
+| `VITE_GA4_ID` | optional public | GA4 measurement ID |
+
+Never expose the service-role key to `VITE_*` variables.
+
+## Database
+
+Apply all files in `supabase/migrations/` in filename order.
+
+Before the cutover:
+
+1. Take a Supabase database backup or point-in-time recovery marker.
+2. Apply pending migrations.
+3. Verify anonymous roles cannot insert directly into `rate_reports` or `rate_verifications`.
+4. Verify anonymous/authenticated roles can only select active rate slabs.
+5. Submit one synthetic report and one verification through the app.
+6. Confirm both appear in `/admin` with the passphrase.
+
+The latest migration, `20261213030000_close_public_submission_bypass.sql`, removes the direct PostgREST insert path that bypassed server-side honeypot and IP throttling.
+
+## Build and run
+
+```bash
+bun install --frozen-lockfile
+npm run check
+npm run build
+npm start
+```
+
+The Node process listens on `PORT` (default `3000`) and serves `.output/server/index.mjs`.
+
+Recommended reverse-proxy behavior:
+
+- Forward the original host and client IP headers.
+- Set a request timeout above the live courier adapter timeout of 8 seconds.
+- Enable TLS and gzip/brotli.
+- Cache hashed static assets for one year and HTML for no longer than five minutes.
+
+## Release smoke test
+
+```bash
+curl -I https://your-host/
+curl -f https://your-host/compare
+curl -f https://your-host/privacy
+npm run verify:live
+```
+
+Then manually compare one single-parcel and one bulk-parcel quote on desktop and a 360px mobile viewport.
+
+## Rollback
+
+Application rollback is safe because the launch change is additive:
+
+1. Stop the new Node process.
+2. Deploy the previous build.
+3. Keep additive tables and migrations in place.
+4. Do not reverse the submission-security migration while public traffic is live.
+
+If a migration must be reversed, first stop public writes, export affected rows, and use a separate reviewed migration. Never run an unreviewed destructive SQL rollback.

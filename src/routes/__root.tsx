@@ -10,7 +10,8 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
+import { reportApplicationError } from "../lib/error-reporting";
+import { SITE_URL, absoluteUrl } from "@/lib/site";
 import { Toaster } from "@/components/ui/sonner";
 
 function NotFoundComponent() {
@@ -39,7 +40,7 @@ function ErrorComponent({ error, reset }: { error: Error; reset: () => void }) {
   console.error(error);
   const router = useRouter();
   useEffect(() => {
-    reportLovableError(error, { boundary: "tanstack_root_error_component" });
+    reportApplicationError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
   return (
@@ -78,8 +79,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     const title = "CourierWise";
     const description =
       "Independent courier rate comparison tool for Bangladesh e-commerce and f-commerce sellers — Pathao, REDX, Steadfast, Delivery Tiger.";
-    const siteUrl = "https://courierwise.lovable.app";
-    const ogImage = `${siteUrl}/og-image.png`;
+    const siteUrl = SITE_URL;
+    const ogImage = absoluteUrl("/og-image.png");
     return {
       meta: [
         { charSet: "utf-8" },

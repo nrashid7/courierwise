@@ -21,18 +21,29 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import {
   type CourierRateSlab,
+  type LiveRateQuote,
   type SlabQuoteResult,
   type CanonicalZone,
   CANONICAL_ZONE_LABELS,
   confidenceLabel,
   legacyZoneToCanonical,
+  mergeLiveRateQuotes,
   rankSlabQuotes,
 } from "@/lib/courier";
 import { submitRateReport } from "@/lib/rates.functions";
 import { submitVerification } from "@/lib/verifications.functions";
 import { useServerFn } from "@tanstack/react-start";
+import { getLiveCourierQuotes } from "@/lib/live-quotes.functions";
+import { absoluteUrl } from "@/lib/site";
 
-const CANONICAL_ZONE_ENUM = ["INSIDE_DHAKA", "SUBURBAN", "OUTSIDE_DHAKA", "INTER_DISTRICT"] as const;
+const CANONICAL_ZONE_ENUM = [
+  "INSIDE_DHAKA",
+  "SUBURBAN",
+  "OUTSIDE_DHAKA",
+  "INTER_DISTRICT",
+  "INBOUND_DHAKA",
+  "LOCAL_DISTRICT",
+] as const;
 
 type Freshness = {
   label: string;
@@ -43,16 +54,17 @@ function getFreshness(
   lastVerifiedAt: string | null,
   lastVerifiedDate: string | null,
 ): Freshness | null {
-  const raw = lastVerifiedAt ?? lastVerifiedDate;
+  const raw = lastVerifiedDate ?? lastVerifiedAt;
   if (!raw) return null;
   const verified = new Date(raw);
   if (Number.isNaN(verified.getTime())) return null;
   const days = Math.floor((Date.now() - verified.getTime()) / 86_400_000);
   const monthDay = verified.toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const monthYear = verified.toLocaleDateString("en-US", { month: "short", year: "numeric" });
-  if (days <= 7) return { label: "Verified this week", tone: "fresh" };
-  if (days <= 30) return { label: `Verified ${monthDay}`, tone: "recent" };
-  if (days <= 90) return { label: `Verified ${monthYear}`, tone: "stale" };
+  if (days <= 0) return { label: "Source checked today", tone: "fresh" };
+  if (days <= 7) return { label: "Source checked this week", tone: "fresh" };
+  if (days <= 30) return { label: `Source checked ${monthDay}`, tone: "recent" };
+  if (days <= 90) return { label: `Source checked ${monthYear}`, tone: "stale" };
   return { label: "Confirm before booking", tone: "old" };
 }
 
@@ -60,11 +72,11 @@ const searchSchema = z
   .object({
     pickup: z.string().default("Dhaka"),
     destination: z.string().default("Dhaka"),
-    canonicalZone: z.enum(CANONICAL_ZONE_ENUM).default("INSIDE_DHAKA"),
+    canonicalZone: z.enum(CANONICAL_ZONE_ENUM).optional(),
     // Backward-compat: old links used a human zone string.
     zone: z.string().optional(),
-    weight: z.number().default(1),
-    cod: z.number().default(0),
+    weight: z.number().finite().min(0.1).max(50).default(1),
+    cod: z.number().finite().min(0).max(100_000).default(0),
     productType: z.string().optional(),
   })
   .transform((s) => {
@@ -98,11 +110,9 @@ export const Route = createFileRoute("/results")({
         content:
           "Compare ranked Pathao, REDX, Steadfast, and Delivery Tiger quotes with COD-aware totals for your parcel.",
       },
-      { property: "og:url", content: "https://courierwise.lovable.app/results" },
+      { property: "og:url", content: absoluteUrl("/results") },
     ],
-    links: [
-      { rel: "canonical", href: "https://courierwise.lovable.app/results" },
-    ],
+    links: [{ rel: "canonical", href: absoluteUrl("/results") }],
   }),
   component: ResultsPage,
 });
@@ -118,7 +128,7 @@ function ResultsPage() {
   };
   const zoneLabel = CANONICAL_ZONE_LABELS[search.canonicalZone];
 
-  const { data, isLoading, error } = useQuery({
+  const staticQuery = useQuery({
     queryKey: ["courier_rate_slabs", search.canonicalZone],
     queryFn: async () => {
       const { data, error } = await supabase
@@ -133,14 +143,43 @@ function ResultsPage() {
 
   const [codMode, setCodMode] = useState<"cod" | "prepaid">("cod");
   const effectiveCod = codMode === "prepaid" ? 0 : search.cod;
+  const fetchLiveQuotes = useServerFn(getLiveCourierQuotes);
+  const liveQuery = useQuery({
+    queryKey: [
+      "live_courier_quotes",
+      search.pickup,
+      search.destination,
+      search.weight,
+      effectiveCod,
+    ],
+    queryFn: () =>
+      fetchLiveQuotes({
+        data: {
+          pickup: search.pickup,
+          destination: search.destination,
+          weight: search.weight,
+          cod: effectiveCod,
+        },
+      }),
+    staleTime: 5 * 60 * 1000,
+    retry: 1,
+  });
 
-  const quotes: SlabQuoteResult[] = data
-    ? rankSlabQuotes(data, {
-        canonicalZone: search.canonicalZone,
-        weight: search.weight,
-        codAmount: effectiveCod,
-      })
-    : [];
+  const quotes: SlabQuoteResult[] = mergeLiveRateQuotes(
+    staticQuery.data ?? [],
+    (liveQuery.data?.quotes ?? []) as LiveRateQuote[],
+    {
+      canonicalZone: search.canonicalZone,
+      weight: search.weight,
+      codAmount: effectiveCod,
+    },
+  );
+  const isLoading =
+    quotes.length === 0 && (staticQuery.isLoading || liveQuery.isLoading);
+  const error =
+    !isLoading && quotes.length === 0 && (staticQuery.error || liveQuery.error)
+      ? (staticQuery.error ?? liveQuery.error)
+      : null;
 
   useEffect(() => {
     if (!isLoading) {
@@ -166,7 +205,7 @@ function ResultsPage() {
     );
 
 
-  const weightOverLimit = search.weight > 6;
+  const weightOverLimit = search.weight > 10;
 
   const handleCopyLink = async () => {
     try {
@@ -179,6 +218,13 @@ function ResultsPage() {
   };
 
   const verificationLabel = (() => {
+    const liveCount = quotes.filter((quote) => quote.sourceKind === "live").length;
+    if (liveCount > 0 && liveCount === quotes.length) {
+      return "Official live rates checked just now";
+    }
+    if (liveCount > 0) {
+      return `${liveCount} live rate${liveCount === 1 ? "" : "s"} checked now; other rates show their latest source check`;
+    }
     let newest: number | null = null;
     for (const q of quotes) {
       const raw = q.slab.last_verified_date ?? q.slab.last_verified_at;
@@ -191,7 +237,7 @@ function ResultsPage() {
       month: "long",
       year: "numeric",
     });
-    return `Rates verified ${monthYear}`;
+    return `Latest source check ${monthYear}`;
   })();
 
   const handleCopyWhatsApp = async () => {
@@ -303,7 +349,7 @@ function ResultsPage() {
         {weightOverLimit && (
           <div className="mt-3 flex items-start gap-2 rounded-xl border border-warning/30 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-            <p>Rates above 6kg may vary by courier. Verify before booking.</p>
+            <p>Rates above 10kg may vary by courier. Verify before booking.</p>
           </div>
         )}
 
@@ -421,9 +467,9 @@ function ResultCard({
   userWeight: number;
   userCod: number;
 }) {
-  const cheapest = rank === 1;
+  const cheapest = rank === 1 && quote.rankEligible;
   const diff = Math.max(0, Math.round(quote.total - cheapestTotal));
-  const conf = confidenceLabel(quote.slab);
+  const conf = confidenceLabel(quote.slab, quote.overflow);
   const toneClasses =
     conf.tone === "success"
       ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30"
@@ -476,7 +522,7 @@ function ResultCard({
           <div className={`font-black tabular-nums ${cheapest ? "text-2xl" : "text-xl"}`}>
             ৳{quote.total.toFixed(0)}
           </div>
-          {!cheapest && diff > 0 && (
+          {quote.rankEligible && !cheapest && diff > 0 && (
             <div className="text-[11px] font-medium text-muted-foreground">
               ৳{diff} more than cheapest
             </div>
@@ -496,6 +542,13 @@ function ResultCard({
       {quote.slab.notes && (
         <p className="mt-3 rounded-lg bg-secondary px-3 py-2 text-xs leading-5 text-muted-foreground">
           {quote.slab.notes}
+        </p>
+      )}
+
+      {!quote.rankEligible && (
+        <p className="mt-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
+          Shown for reference, but excluded from the definitive cheapest ranking
+          until its current official pricing is verified.
         </p>
       )}
 
@@ -541,13 +594,15 @@ function ResultCard({
           )}
         </div>
         <div className="flex flex-col gap-2 sm:flex-row">
-          <VerifyDialog
-            slabId={quote.slab.id}
-            courierName={quote.courier_name}
-            canonicalZone={canonicalZone}
-            zoneLabel={zoneLabel}
-            userWeight={userWeight}
-          />
+          {quote.sourceKind === "slab" && (
+            <VerifyDialog
+              slabId={quote.slab.id}
+              courierName={quote.courier_name}
+              canonicalZone={canonicalZone}
+              zoneLabel={zoneLabel}
+              userWeight={userWeight}
+            />
+          )}
           <ReportDialog
             courierName={quote.courier_name}
             canonicalZone={canonicalZone}

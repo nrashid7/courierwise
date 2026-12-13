@@ -33,6 +33,7 @@ import {
   type CourierRateSlab,
   type VerificationStatus,
 } from "@/lib/courier";
+import { absoluteUrl } from "@/lib/site";
 
 function zoneToCanonical(zone: string): CanonicalZone {
   switch (zone) {
@@ -80,11 +81,9 @@ export const Route = createFileRoute("/admin")({
         property: "og:description",
         content: "Internal CourierWise admin tools. Not for public access.",
       },
-      { property: "og:url", content: "https://courierwise.lovable.app/admin" },
+      { property: "og:url", content: absoluteUrl("/admin") },
     ],
-    links: [
-      { rel: "canonical", href: "https://courierwise.lovable.app/admin" },
-    ],
+    links: [{ rel: "canonical", href: absoluteUrl("/admin") }],
   }),
   component: AdminPage,
 });

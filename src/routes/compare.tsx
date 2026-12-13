@@ -51,12 +51,15 @@ import {
 } from "@/lib/courier";
 import { trackEvent } from "@/lib/analytics";
 import { Disclaimer } from "@/components/Disclaimer";
+import { absoluteUrl } from "@/lib/site";
 
 const CANONICAL_ZONES: CanonicalZone[] = [
   "INSIDE_DHAKA",
   "SUBURBAN",
   "OUTSIDE_DHAKA",
   "INTER_DISTRICT",
+  "INBOUND_DHAKA",
+  "LOCAL_DISTRICT",
 ];
 
 const MAX_PARCELS = 20;
@@ -80,11 +83,9 @@ export const Route = createFileRoute("/compare")({
         content:
           "Enter pickup, destination, weight, and COD amount to compare Pathao, REDX, Steadfast, and Delivery Tiger rates.",
       },
-      { property: "og:url", content: "https://courierwise.lovable.app/compare" },
+      { property: "og:url", content: absoluteUrl("/compare") },
     ],
-    links: [
-      { rel: "canonical", href: "https://courierwise.lovable.app/compare" },
-    ],
+    links: [{ rel: "canonical", href: absoluteUrl("/compare") }],
   }),
   component: ComparePage,
 });
@@ -117,7 +118,7 @@ function ComparePage() {
 
   const weightNum = Number(weight) || 0;
   const codNum = Number(cod) || 0;
-  const overWeight = weightNum > 6;
+  const overWeight = weightNum > 10;
 
   const onSubmitSingle = (e: React.FormEvent) => {
     e.preventDefault();
@@ -125,8 +126,16 @@ function ComparePage() {
       toast.error("Weight must be greater than 0.");
       return;
     }
+    if (!Number.isFinite(weightNum) || weightNum > 50) {
+      toast.error("Weight must be 50 kg or less.");
+      return;
+    }
     if (codNum < 0) {
       toast.error("COD amount cannot be negative.");
+      return;
+    }
+    if (!Number.isFinite(codNum) || codNum > 100_000) {
+      toast.error("COD amount must be 100,000 BDT or less.");
       return;
     }
     trackEvent("compare_submitted", {
@@ -244,9 +253,10 @@ function ComparePage() {
                   </Field>
                   <p className="rounded-lg bg-secondary px-3 py-2 text-xs leading-5 text-muted-foreground">
                     Inside Dhaka is Dhaka city only. Dhaka Suburbs covers Gazipur,
-                    Savar, Narayanganj, Keraniganj, and Tongi. Outside Dhaka covers
-                    Dhaka pickup to other districts. Inter-district covers outside
-                    Dhaka to outside Dhaka where available.
+                    Narayanganj, and nearby metropolitan delivery areas. Outside Dhaka
+                    covers Dhaka pickup to other districts. Inbound to Dhaka and
+                    inter-district routes are classified separately so the app does
+                    not reuse a Dhaka-outbound rate in the wrong direction.
                   </p>
                 </CollapsibleContent>
               </Collapsible>
@@ -273,6 +283,7 @@ function ComparePage() {
                           type="number"
                           inputMode="decimal"
                           min="0"
+                          max="50"
                           step="0.1"
                           value={weight}
                           onChange={(e) => setWeight(e.target.value)}
@@ -286,6 +297,7 @@ function ComparePage() {
                           type="number"
                           inputMode="numeric"
                           min="0"
+                          max="100000"
                           step="1"
                           value={cod}
                           onChange={(e) => setCod(e.target.value)}
@@ -296,7 +308,7 @@ function ComparePage() {
                     {overWeight && (
                       <div className="flex items-start gap-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
                         <Info className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
-                        <p>Rates above 6kg may vary by courier. Verify before booking.</p>
+                        <p>Rates above 10kg may vary by courier. Verify before booking.</p>
                       </div>
                     )}
 
@@ -448,11 +460,12 @@ function BulkParcelMode({
     });
 
     if (invalidNonEmpty.length > 0) {
-      toast.warning(
+      toast.error(
         `${invalidNonEmpty.length} row${
           invalidNonEmpty.length > 1 ? "s" : ""
-        } skipped — weight must be 0.1–50 kg and COD must be 0–100,000.`
+        } invalid — weight must be 0.1–50 kg and COD must be 0–100,000.`
       );
+      return;
     }
 
     setSubmitted(true);
@@ -480,6 +493,7 @@ function BulkParcelMode({
                   type="number"
                   inputMode="decimal"
                   min="0"
+                  max="50"
                   step="0.1"
                   value={row.weight}
                   onChange={(e) => updateRow(i, { weight: e.target.value })}
@@ -499,6 +513,7 @@ function BulkParcelMode({
                   type="number"
                   inputMode="numeric"
                   min="0"
+                  max="100000"
                   step="1"
                   value={row.cod}
                   onChange={(e) => updateRow(i, { cod: e.target.value })}

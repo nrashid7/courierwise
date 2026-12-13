@@ -1,0 +1,27 @@
+name: Verify live courier calculators
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "15 2 * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-courier-check
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+      - run: bun install --frozen-lockfile
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/check-published-rate-cards.mjs
+      - run: node scripts/verify-live-couriers.mjs

@@ -3,7 +3,7 @@
 // Provider wiring is opt-in through environment variables so no analytics
 // script loads unless a provider is actually configured:
 //
-//   VITE_PLAUSIBLE_DOMAIN  e.g. "courierwise.lovable.app"
+//   VITE_PLAUSIBLE_DOMAIN  e.g. "courierwise.app"
 //   VITE_GA4_ID            e.g. "G-XXXXXXX"
 //
 // With none set, tracking stays a safe no-op (dev-only console logging).
@@ -17,10 +17,23 @@ export type TrackedEvent =
 
 type Env = Record<string, string | undefined>;
 
-const env: Env =
-  typeof import.meta !== "undefined" ? ((import.meta as any).env ?? {}) : {};
+type AnalyticsWindow = Window & {
+  plausible?: ((...args: unknown[]) => void) & { q?: unknown[][] };
+  dataLayer?: unknown[];
+  gtag?: (...args: unknown[]) => void;
+  posthog?: { capture?: (event: string, props?: Record<string, unknown>) => void };
+};
 
-const DEBUG = (env as any).DEV === true;
+type ImportMetaWithEnv = ImportMeta & {
+  env?: Env & { DEV?: boolean };
+};
+
+const env: Env =
+  typeof import.meta !== "undefined"
+    ? ((import.meta as ImportMetaWithEnv).env ?? {})
+    : {};
+
+const DEBUG = (env as Env & { DEV?: boolean }).DEV === true;
 
 const PLAUSIBLE_DOMAIN = env.VITE_PLAUSIBLE_DOMAIN;
 const GA4_ID = env.VITE_GA4_ID;
@@ -41,30 +54,28 @@ export function initAnalytics() {
   if (typeof window === "undefined" || initialised) return;
   initialised = true;
   try {
+    const analyticsWindow = window as AnalyticsWindow;
     if (PLAUSIBLE_DOMAIN) {
       loadScript("https://plausible.io/js/script.js", {
         "data-domain": PLAUSIBLE_DOMAIN,
       });
-      (window as any).plausible =
-        (window as any).plausible ||
+      analyticsWindow.plausible =
+        analyticsWindow.plausible ||
         function (...args: unknown[]) {
-          ((window as any).plausible.q = (window as any).plausible.q || []).push(
-            args,
-          );
+          (analyticsWindow.plausible!.q = analyticsWindow.plausible!.q || []).push(args);
         };
     }
 
     if (GA4_ID) {
       loadScript(`https://www.googletagmanager.com/gtag/js?id=${GA4_ID}`);
-      (window as any).dataLayer = (window as any).dataLayer || [];
+      analyticsWindow.dataLayer = analyticsWindow.dataLayer || [];
       const gtag = function (...args: unknown[]) {
-        (window as any).dataLayer.push(args);
+        analyticsWindow.dataLayer!.push(args);
       };
-      (window as any).gtag = (window as any).gtag || gtag;
-      (window as any).gtag("js", new Date());
-      (window as any).gtag("config", GA4_ID);
+      analyticsWindow.gtag = analyticsWindow.gtag || gtag;
+      analyticsWindow.gtag("js", new Date());
+      analyticsWindow.gtag("config", GA4_ID);
     }
-
   } catch {
     // Never let analytics break the app.
   }
@@ -83,9 +94,10 @@ export function trackEvent(
       console.log(`[analytics] ${event}`, props ?? {});
     }
 
-    (window as any).plausible?.(event, { props });
-    (window as any).posthog?.capture?.(event, props);
-    (window as any).gtag?.("event", event, props);
+    const analyticsWindow = window as AnalyticsWindow;
+    analyticsWindow.plausible?.(event, { props });
+    analyticsWindow.posthog?.capture?.(event, props);
+    analyticsWindow.gtag?.("event", event, props);
   } catch {
     // Never let analytics break the app.
   }

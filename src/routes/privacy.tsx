@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MarketingHeader, MarketingFooter } from "@/components/MarketingHeader";
+import { absoluteUrl } from "@/lib/site";
 
 export const Route = createFileRoute("/privacy")({
   head: () => ({
@@ -30,9 +31,9 @@ export const Route = createFileRoute("/privacy")({
         content:
           "Learn what CourierWise collects, why it is collected, and how merchant submission and analytics data are handled.",
       },
-      { property: "og:url", content: "https://courierwise.lovable.app/privacy" },
+      { property: "og:url", content: absoluteUrl("/privacy") },
     ],
-    links: [{ rel: "canonical", href: "https://courierwise.lovable.app/privacy" }],
+    links: [{ rel: "canonical", href: absoluteUrl("/privacy") }],
   }),
   component: PrivacyPage,
 });
@@ -183,9 +184,13 @@ function PrivacyPage() {
                 </p>
               </div>
             </div>
-            <a href="mailto:privacy@courierwise.app">
+            <a
+              href="https://github.com/nrashid7/courierwise/issues/new"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               <Button size="lg" className="h-11">
-                privacy@courierwise.app
+                Open a privacy question
               </Button>
             </a>
           </div>

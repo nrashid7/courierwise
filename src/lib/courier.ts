@@ -1,3 +1,5 @@
+import { findLocation, locationGroup } from "@/lib/locations";
+
 export type Zone =
   | "Inside Dhaka"
   | "Dhaka Suburbs"
@@ -11,29 +13,17 @@ export const ZONES: Zone[] = [
   "Outside Dhaka → Outside Dhaka",
 ];
 
-export const COURIERS = ["Pathao", "REDX", "Steadfast", "Delivery Tiger"] as const;
+export const COURIERS = [
+  "Pathao",
+  "REDX",
+  "Steadfast",
+  "CarryBee",
+  "eCourier",
+  "Delivery Tiger",
+] as const;
 export type CourierName = (typeof COURIERS)[number];
 
-export const CITIES = [
-  "Dhaka",
-  "Chattogram",
-  "Sylhet",
-  "Khulna",
-  "Rajshahi",
-  "Barishal",
-  "Rangpur",
-  "Mymensingh",
-  "Cumilla",
-  "Narayanganj",
-  "Savar",
-  "Keraniganj",
-  "Tongi",
-  "Gazipur",
-  "Cox's Bazar",
-  "Jessore",
-  "Bogura",
-  "Tangail",
-];
+export { CITIES } from "@/lib/locations";
 
 export type VerificationStatus =
   | "VERIFIED"
@@ -49,13 +39,17 @@ export type CanonicalZone =
   | "INSIDE_DHAKA"
   | "SUBURBAN"
   | "OUTSIDE_DHAKA"
-  | "INTER_DISTRICT";
+  | "INTER_DISTRICT"
+  | "INBOUND_DHAKA"
+  | "LOCAL_DISTRICT";
 
 export const CANONICAL_ZONE_LABELS: Record<CanonicalZone, string> = {
   INSIDE_DHAKA: "Inside Dhaka",
   SUBURBAN: "Dhaka Suburbs",
   OUTSIDE_DHAKA: "Dhaka to Outside Dhaka",
   INTER_DISTRICT: "Outside Dhaka to Outside Dhaka",
+  INBOUND_DHAKA: "Inbound to Dhaka",
+  LOCAL_DISTRICT: "Within the same district",
 };
 
 export const VERIFICATION_STATUSES: VerificationStatus[] = [
@@ -106,6 +100,19 @@ export interface SlabQuoteResult {
   weightRangeLabel: string;
   /** True when computed by extrapolating beyond the largest published slab. */
   overflow: boolean;
+  sourceKind: "live" | "slab";
+  rankEligible: boolean;
+}
+
+export interface LiveRateQuote {
+  courier_name: string;
+  deliveryCharge: number;
+  codFee: number | null;
+  total: number | null;
+  sourceUrl: string;
+  notes: string;
+  checkedAt: string;
+  rankEligible: boolean;
 }
 
 /** Map a legacy display zone string to its canonical zone, if recognised. */
@@ -136,14 +143,24 @@ export function inferZone(
   pickup: string,
   destination: string,
 ): CanonicalZone {
-  const DHAKA = "dhaka";
-  const SUBURBAN = ["gazipur", "savar", "narayanganj", "keraniganj", "tongi"];
-  const p = (pickup ?? "").trim().toLowerCase();
-  const d = (destination ?? "").trim().toLowerCase();
+  const p = locationGroup(pickup);
+  const d = locationGroup(destination);
 
-  if (p === DHAKA && d === DHAKA) return "INSIDE_DHAKA";
-  if (p === DHAKA && SUBURBAN.includes(d)) return "SUBURBAN";
-  if (p === DHAKA && d !== DHAKA) return "OUTSIDE_DHAKA";
+  if (p === "dhaka_city" && d === "dhaka_city") return "INSIDE_DHAKA";
+  if (p === "dhaka_city" && d === "suburban") return "SUBURBAN";
+  if (p === "dhaka_city") return "OUTSIDE_DHAKA";
+  if (d === "dhaka_city") return "INBOUND_DHAKA";
+  if (p === "suburban" && d === "suburban") return "SUBURBAN";
+
+  const pickupLocation = findLocation(pickup);
+  const destinationLocation = findLocation(destination);
+  if (
+    (pickupLocation && destinationLocation && pickupLocation.name === destinationLocation.name) ||
+    pickup.trim().toLowerCase() === destination.trim().toLowerCase()
+  ) {
+    return "LOCAL_DISTRICT";
+  }
+
   return "INTER_DISTRICT";
 }
 
@@ -164,9 +181,11 @@ export function rankSlabQuotes(
 
   const results: SlabQuoteResult[] = [];
   for (const [courier, list] of byCourier) {
-    const sorted = [...list].sort(
-      (a, b) => Number(a.min_weight) - Number(b.min_weight),
-    );
+    const sorted = [...list].sort((a, b) => {
+      const minDifference = Number(a.min_weight) - Number(b.min_weight);
+      if (minDifference !== 0) return minDifference;
+      return Number(a.max_weight) - Number(b.max_weight);
+    });
 
     let slab = sorted.find((s) => {
       const min = Number(s.min_weight);
@@ -183,7 +202,8 @@ export function rankSlabQuotes(
       if (!largest) continue;
       const extra = Number(largest.extra_kg_price) || 0;
       if (extra <= 0) continue; // no way to extrapolate
-      const overWeight = Math.max(0, input.weight - Number(largest.max_weight));
+      if (input.weight <= Number(largest.max_weight)) continue;
+      const overWeight = input.weight - Number(largest.max_weight);
       overflowCharge = Math.ceil(overWeight) * extra;
       slab = largest;
       overflow = true;
@@ -212,16 +232,86 @@ export function rankSlabQuotes(
       total: Math.round(total * 100) / 100,
       weightRangeLabel,
       overflow,
+      sourceKind: "slab",
+      rankEligible:
+        courier !== "Delivery Tiger" &&
+        slab.verification_status !== "OUTDATED" &&
+        slab.verification_status !== "DISPUTED",
     });
   }
 
-  return results.sort((a, b) => a.total - b.total);
+  return results.sort((a, b) => {
+    if (a.rankEligible !== b.rankEligible) return a.rankEligible ? -1 : 1;
+    return a.total - b.total;
+  });
 }
 
-export function confidenceLabel(slab: CourierRateSlab): {
+export function mergeLiveRateQuotes(
+  slabs: CourierRateSlab[],
+  liveQuotes: LiveRateQuote[],
+  input: QuoteInput,
+): SlabQuoteResult[] {
+  const byCourier = new Map(
+    rankSlabQuotes(slabs, input).map((quote) => [quote.courier_name, quote]),
+  );
+
+  for (const live of liveQuotes) {
+    if (live.total == null || !Number.isFinite(live.total) || live.total < 0) continue;
+    const checkedAt = live.checkedAt || new Date().toISOString();
+    const slab: CourierRateSlab = {
+      id: `live:${live.courier_name}:${checkedAt}`,
+      courier_name: live.courier_name,
+      zone: input.canonicalZone,
+      min_weight: 0,
+      max_weight: input.weight,
+      price: live.deliveryCharge,
+      cod_percent: 0,
+      cod_fixed_fee: live.codFee ?? 0,
+      extra_kg_price: 0,
+      min_charge: 0,
+      estimated_delivery_time: null,
+      notes: live.notes,
+      source_url: live.sourceUrl,
+      source_type: "live",
+      verification_status: "VERIFIED",
+      confidence_score: 1,
+      estimated_flag: false,
+      verified_by: "Official live calculator",
+      last_verified_date: checkedAt.slice(0, 10),
+      last_verified_at: checkedAt,
+      active: true,
+      canonical_zone: input.canonicalZone,
+    };
+
+    byCourier.set(live.courier_name, {
+      courier_name: live.courier_name,
+      slab,
+      deliveryCharge: live.deliveryCharge,
+      codFee: live.codFee ?? 0,
+      total: live.total,
+      weightRangeLabel: `Live quote for ${input.weight} kg`,
+      overflow: false,
+      sourceKind: "live",
+      rankEligible: live.rankEligible,
+    });
+  }
+
+  return Array.from(byCourier.values()).sort((a, b) => {
+    if (a.rankEligible !== b.rankEligible) return a.rankEligible ? -1 : 1;
+    return a.total - b.total;
+  });
+}
+
+export function confidenceLabel(slab: CourierRateSlab, overflow = false): {
   label: string;
   tone: "success" | "warning" | "muted";
 } {
+  if (slab.source_type === "live") {
+    return { label: "Live rate", tone: "success" };
+  }
+  if (overflow) {
+    return { label: "Estimated", tone: "muted" };
+  }
   const score = Number(slab.confidence_score) || 0;
   if (slab.verification_status === "VERIFIED") {
     return { label: "Verified", tone: "success" };

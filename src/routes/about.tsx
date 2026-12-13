@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MarketingHeader, MarketingFooter } from "@/components/MarketingHeader";
+import { absoluteUrl } from "@/lib/site";
 
 export const Route = createFileRoute("/about")({
   head: () => ({
@@ -26,9 +27,9 @@ export const Route = createFileRoute("/about")({
         content:
           "Learn what CourierWise is, how rates are verified, and how Bangladesh merchants can report courier pricing corrections.",
       },
-      { property: "og:url", content: "https://courierwise.lovable.app/about" },
+      { property: "og:url", content: absoluteUrl("/about") },
     ],
-    links: [{ rel: "canonical", href: "https://courierwise.lovable.app/about" }],
+    links: [{ rel: "canonical", href: absoluteUrl("/about") }],
   }),
   component: AboutPage,
 });
@@ -171,9 +172,13 @@ function AboutPage() {
                 </p>
               </div>
             </div>
-            <a href="mailto:hello@courierwise.app">
+            <a
+              href="https://github.com/nrashid7/courierwise/issues/new"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               <Button size="lg" className="h-11">
-                hello@courierwise.app
+                Open a project issue
               </Button>
             </a>
           </div>

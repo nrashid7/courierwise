@@ -12,27 +12,26 @@ import {
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { MarketingHeader, MarketingFooter } from "@/components/MarketingHeader";
+import { absoluteUrl } from "@/lib/site";
 
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Compare Pathao, REDX, Steadfast & Delivery Tiger rates — CourierWise" },
+      { title: "Compare Bangladesh courier rates — CourierWise" },
       {
         name: "description",
         content:
-          "Compare BD courier pricing for a single parcel or a full day of orders. See total delivery + COD costs side by side before booking.",
+          "Compare live and published courier pricing for a single parcel or a full day of orders. See delivery and COD costs side by side before booking.",
       },
-      { property: "og:title", content: "Compare Pathao, REDX, Steadfast & Delivery Tiger rates — CourierWise" },
+      { property: "og:title", content: "Compare Bangladesh courier rates — CourierWise" },
       {
         property: "og:description",
         content:
           "Compare BD courier pricing for a single parcel or a full day of orders before you book.",
       },
-      { property: "og:url", content: "https://courierwise.lovable.app/" },
+      { property: "og:url", content: absoluteUrl("/") },
     ],
-    links: [
-      { rel: "canonical", href: "https://courierwise.lovable.app/" },
-    ],
+    links: [{ rel: "canonical", href: absoluteUrl("/") }],
   }),
   component: Index,
 });
@@ -66,7 +65,7 @@ function useNewestVerificationLabel() {
     month: "long",
     year: "numeric",
   });
-  return `Rates independently verified • Updated ${monthYear}`;
+  return `Latest recorded rate check • ${monthYear}`;
 }
 
 function Index() {
@@ -104,7 +103,7 @@ function Index() {
               </div>
             </div>
             <p className="mt-3 text-xs text-muted-foreground">
-              Rates independently verified and improved by merchant feedback.
+              Rates are checked against official calculator and published rate-card sources.
             </p>
             <p className="mt-2 text-xs font-medium text-muted-foreground">
               {verificationLabel}
@@ -130,7 +129,7 @@ function Index() {
             </div>
 
             <div className="mt-4 space-y-3">
-              <QuotePreview courier="REDX" price="৳127" meta="Community verified" active />
+              <QuotePreview courier="REDX" price="৳127" meta="Live check available" active />
               <QuotePreview courier="Pathao" price="৳138" meta="1kg + COD ৳1,500" />
               <QuotePreview courier="Steadfast" price="৳149" meta="Estimated slab" />
             </div>
