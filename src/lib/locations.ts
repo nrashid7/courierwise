@@ -132,6 +132,16 @@ export function locationGroup(value: string): LocationRecord["group"] | null {
   return findLocation(value)?.group ?? null;
 }
 
+export function areaZoneToLocationGroup(
+  value: string | null | undefined,
+): LocationRecord["group"] | null {
+  const zone = normalizeLocation(value ?? "");
+  if (zone === "insidedhaka") return "dhaka_city";
+  if (zone === "dhakasuburb" || zone === "subdhaka") return "suburban";
+  if (zone === "outsidedhaka") return "district";
+  return null;
+}
+
 export function carrierDistrictName(value: string): string {
   const location = findLocation(value);
   if (!location) return value.trim();

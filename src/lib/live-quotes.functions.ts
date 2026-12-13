@@ -7,8 +7,16 @@ import { getSteadfastQuote } from "@/lib/courier-providers/steadfast.server";
 import type { LiveRateQuote } from "@/lib/courier";
 
 const inputSchema = z.object({
-  pickup: z.string().min(1).max(100),
-  destination: z.string().min(1).max(100),
+  pickup: z.object({
+    country: z.literal("BD"),
+    district: z.string().min(1).max(100),
+    locality: z.string().min(1).max(120),
+  }),
+  destination: z.object({
+    country: z.literal("BD"),
+    district: z.string().min(1).max(100),
+    locality: z.string().min(1).max(120),
+  }),
   weight: z.number().finite().min(0.1).max(50),
   cod: z.number().finite().min(0).max(100_000),
 });
@@ -57,8 +65,10 @@ export const getLiveCourierQuotes = createServerFn({ method: "POST" })
   .validator((input: unknown) => inputSchema.parse(input))
   .handler(async ({ data }) => {
     const cacheKey = [
-      data.pickup.toLowerCase(),
-      data.destination.toLowerCase(),
+      data.pickup.district.toLowerCase(),
+      data.pickup.locality.toLowerCase(),
+      data.destination.district.toLowerCase(),
+      data.destination.locality.toLowerCase(),
       data.weight,
       data.cod,
     ].join("|");

@@ -1,8 +1,14 @@
 import type { LiveRateQuote } from "@/lib/courier";
 
+export interface NormalizedCourierAddress {
+  country: "BD";
+  district: string;
+  locality: string;
+}
+
 export interface LiveQuoteInput {
-  pickup: string;
-  destination: string;
+  pickup: NormalizedCourierAddress;
+  destination: NormalizedCourierAddress;
   weight: number;
   codAmount: number;
 }

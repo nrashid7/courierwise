@@ -1,5 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowLeft,
   Calculator,
@@ -52,6 +53,8 @@ import {
 import { trackEvent } from "@/lib/analytics";
 import { Disclaimer } from "@/components/Disclaimer";
 import { absoluteUrl } from "@/lib/site";
+import { getCourierAddressOptions } from "@/lib/address-options.functions";
+import { normalizedLocationKey } from "@/lib/locations";
 
 const CANONICAL_ZONES: CanonicalZone[] = [
   "INSIDE_DHAKA",
@@ -97,14 +100,27 @@ function ComparePage() {
   const navigate = useNavigate();
   const [pickup, setPickup] = useState("Dhaka");
   const [destination, setDestination] = useState("Dhaka");
+  const [pickupArea, setPickupArea] = useState("");
+  const [destinationArea, setDestinationArea] = useState("");
+  const fetchAddressOptions = useServerFn(getCourierAddressOptions);
+  const pickupAddressOptions = useQuery({
+    queryKey: ["courier-address-options", pickup],
+    queryFn: () => fetchAddressOptions({ data: { district: pickup } }),
+    staleTime: 60 * 60 * 1000,
+  });
+  const destinationAddressOptions = useQuery({
+    queryKey: ["courier-address-options", destination],
+    queryFn: () => fetchAddressOptions({ data: { district: destination } }),
+    staleTime: 60 * 60 * 1000,
+  });
   const [canonicalZone, setCanonicalZone] = useState<CanonicalZone>("INSIDE_DHAKA");
   const [overrideOpen, setOverrideOpen] = useState(false);
   const [mode, setMode] = useState<"single" | "bulk">("single");
 
   // Auto-infer zone from pickup/destination whenever they change.
   useEffect(() => {
-    setCanonicalZone(inferZone(pickup, destination));
-  }, [pickup, destination]);
+    setCanonicalZone(inferZone(pickup, destination, pickupArea, destinationArea));
+  }, [pickup, destination, pickupArea, destinationArea]);
 
   // Single-mode state
   const [weight, setWeight] = useState("1");
@@ -141,6 +157,16 @@ function ComparePage() {
       toast.error("COD amount must be 100,000 BDT or less.");
       return;
     }
+    const pickupAreaIsKnown = pickupAddressOptions.data?.options.some(
+      (option) => normalizedLocationKey(option.name) === normalizedLocationKey(pickupArea),
+    );
+    const destinationAreaIsKnown = destinationAddressOptions.data?.options.some(
+      (option) => normalizedLocationKey(option.name) === normalizedLocationKey(destinationArea),
+    );
+    if (!pickupAreaIsKnown || !destinationAreaIsKnown) {
+      toast.error("Choose an exact pickup and delivery area from the suggestions.");
+      return;
+    }
     trackEvent("compare_submitted", {
       canonical_zone: canonicalZone,
       zone_label: CANONICAL_ZONE_LABELS[canonicalZone],
@@ -148,12 +174,16 @@ function ComparePage() {
       cod: codNum,
       pickup,
       destination,
+      pickup_area: pickupArea,
+      destination_area: destinationArea,
     });
     navigate({
       to: "/results",
       search: {
         pickup,
         destination,
+        pickupArea,
+        destinationArea,
         canonicalZone,
         weight: weightNum,
         cod: codNum,
@@ -198,7 +228,7 @@ function ComparePage() {
             <FormSection icon={<MapPin className="h-4 w-4" />} title="Route">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field id="cmp-pickup" label="Pickup city">
-                  <Select value={pickup} onValueChange={setPickup}>
+                  <Select value={pickup} onValueChange={(value) => { setPickup(value); setPickupArea(""); }}>
                     <SelectTrigger id="cmp-pickup" className="h-11"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {CITIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
@@ -206,7 +236,7 @@ function ComparePage() {
                   </Select>
                 </Field>
                 <Field id="cmp-destination" label="Destination city">
-                  <Select value={destination} onValueChange={setDestination}>
+                  <Select value={destination} onValueChange={(value) => { setDestination(value); setDestinationArea(""); }}>
                     <SelectTrigger id="cmp-destination" className="h-11"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {CITIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
@@ -220,6 +250,59 @@ function ComparePage() {
                   </p>
                 </Field>
               </div>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <Field id="cmp-pickup-area" label="Pickup area / thana">
+                  <Input
+                    id="cmp-pickup-area"
+                    list="cmp-pickup-area-options"
+                    autoComplete="off"
+                    placeholder={pickupAddressOptions.isLoading ? "Loading courier areas…" : "Choose an exact area"}
+                    value={pickupArea}
+                    onChange={(event) => setPickupArea(event.target.value)}
+                    aria-describedby="cmp-area-help"
+                  />
+                  <datalist id="cmp-pickup-area-options">
+                    {(pickupAddressOptions.data?.options ?? []).map((option) => (
+                      <option
+                        key={option.name}
+                        value={option.name}
+                        label={`Available: ${[option.redxPickupAvailable && "REDX pickup", option.carryBeeAvailable && "CarryBee"].filter(Boolean).join(", ") || "published cards only"}`}
+                      />
+                    ))}
+                  </datalist>
+                </Field>
+                <Field id="cmp-destination-area" label="Delivery area / thana">
+                  <Input
+                    id="cmp-destination-area"
+                    list="cmp-destination-area-options"
+                    autoComplete="off"
+                    placeholder={destinationAddressOptions.isLoading ? "Loading courier areas…" : "Choose an exact area"}
+                    value={destinationArea}
+                    onChange={(event) => setDestinationArea(event.target.value)}
+                    aria-describedby="cmp-area-help"
+                  />
+                  <datalist id="cmp-destination-area-options">
+                    {(destinationAddressOptions.data?.options ?? []).map((option) => (
+                      <option
+                        key={option.name}
+                        value={option.name}
+                        label={`Available: ${[option.redxDeliveryAvailable && "REDX delivery", option.carryBeeAvailable && "CarryBee"].filter(Boolean).join(", ") || "published cards only"}`}
+                      />
+                    ))}
+                  </datalist>
+                </Field>
+              </div>
+              <p id="cmp-area-help" className="text-xs text-muted-foreground">
+                Select the courier-listed locality. REDX and CarryBee IDs are resolved separately; a courier quote is suppressed when its own list has no exact match.
+              </p>
+              {(pickupAddressOptions.data?.providerStatus.REDX === "unavailable" ||
+                pickupAddressOptions.data?.providerStatus.CarryBee === "unavailable" ||
+                destinationAddressOptions.data?.providerStatus.REDX === "unavailable" ||
+                destinationAddressOptions.data?.providerStatus.CarryBee === "unavailable") && (
+                <p role="status" className="text-xs text-amber-700 dark:text-amber-400">
+                  One courier location list could not be refreshed. Exact quotes from that courier will be unavailable until its official list loads.
+                </p>
+              )}
 
               <Collapsible open={overrideOpen} onOpenChange={setOverrideOpen}>
                 <CollapsibleTrigger asChild>

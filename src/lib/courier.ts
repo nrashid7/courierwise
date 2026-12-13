@@ -159,15 +159,25 @@ export function legacyZoneToCanonical(zone: string | undefined | null): Canonica
 export function inferZone(
   pickup: string,
   destination: string,
+  pickupLocality?: string,
+  destinationLocality?: string,
 ): CanonicalZone {
-  const p = locationGroup(pickup);
-  const d = locationGroup(destination);
+  const pickupLocalityGroup = pickupLocality ? locationGroup(pickupLocality) : null;
+  const destinationLocalityGroup = destinationLocality ? locationGroup(destinationLocality) : null;
+  const p = pickupLocalityGroup === "suburban" ? "suburban" : locationGroup(pickup);
+  const d = destinationLocalityGroup === "suburban" ? "suburban" : locationGroup(destination);
 
   const pickupLocation = findLocation(pickup);
   const destinationLocation = findLocation(destination);
-  const sameLocation =
+  const sameParentDistrict =
     (pickupLocation && destinationLocation && pickupLocation.name === destinationLocation.name) ||
     pickup.trim().toLowerCase() === destination.trim().toLowerCase();
+  const sameRouteLocality = Boolean(
+    p === "suburban" && d === "suburban" &&
+    pickupLocality && destinationLocality &&
+    pickupLocality.trim().toLowerCase() === destinationLocality.trim().toLowerCase(),
+  );
+  const sameLocation = sameRouteLocality || sameParentDistrict;
 
   if (p === "dhaka_city" && d === "dhaka_city") return "INSIDE_DHAKA";
   if (p === "dhaka_city" && d === "suburban") return "SUBURBAN";

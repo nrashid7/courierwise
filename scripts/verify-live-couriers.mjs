@@ -24,6 +24,19 @@ const page = await browser.newPage({
 page.setDefaultTimeout(8_000);
 
 const evidence = [];
+const carryBeeZoneIds = new Map();
+page.on("response", async (response) => {
+  if (!response.url().includes("/cities/available-zones?")) return;
+  try {
+    const body = await response.json();
+    for (const zone of body.data?.zones ?? []) {
+      carryBeeZoneIds.set(zone.name.toLowerCase(), zone.id);
+    }
+  } catch {
+    // The calculator's actual quote assertion below will fail if its zones
+    // were not readable from the official public location source.
+  }
+});
 
 async function captureQuote(urlPart, action, inspect) {
   const responsePromise = page.waitForResponse(
@@ -104,6 +117,16 @@ try {
       }
     },
   );
+  const carryBeeQuote = evidence.at(-1);
+  const carryBeeUrl = new URL(carryBeeQuote.url);
+  const adaborZoneId = carryBeeZoneIds.get("adabor");
+  if (
+    !adaborZoneId ||
+    carryBeeUrl.searchParams.get("from_zone_id") !== String(adaborZoneId) ||
+    carryBeeUrl.searchParams.get("zone_id") !== String(adaborZoneId)
+  ) {
+    throw new Error("CarryBee calculator quote did not use the selected official zone IDs");
+  }
 
   console.log(JSON.stringify({ ok: true, checkedAt: new Date().toISOString(), evidence }, null, 2));
 } catch (error) {

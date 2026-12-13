@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseCarryBeePrice } from "@/lib/courier-providers/carrybee.server";
+import { parseCarryBeePrice, parseCarryBeeZones } from "@/lib/courier-providers/carrybee.server";
 import { parseRedxDistricts, parseRedxQuote } from "@/lib/courier-providers/redx.server";
 import {
   parseSteadfastDistrictIds,
@@ -38,6 +38,14 @@ describe("courier provider parsers", () => {
     expect(payload.data.delivery_fee).toBe(70);
   });
 
+  it("parses CarryBee calculator zone IDs", () => {
+    const zones = parseCarryBeeZones({
+      error: false,
+      data: { zones: [{ id: 42, name: "Adabor" }] },
+    });
+    expect(zones).toEqual([{ id: 42, name: "Adabor" }]);
+  });
+
   it("parses the public REDX area tree and quote", () => {
     const districts = parseRedxDistricts({
       isError: false,
@@ -69,8 +77,8 @@ describe("courier provider parsers", () => {
       body: { shopupCharge: 65, cod: 0, returnCharge: 0, cash: 1500 },
     });
 
-    expect(districts.get("dhaka")?.pickupAreaId).toBe(7);
-    expect(districts.get("dhaka")?.hasDistrictArea).toBe(false);
+    expect(districts.get("dhaka")?.areas[0]?.id).toBe(7);
+    expect(districts.get("dhaka")?.areas[0]?.name).toBe("Adabor");
     expect(quote.body.shopupCharge).toBe(65);
   });
 });

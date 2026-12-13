@@ -71,8 +71,8 @@ export async function getSteadfastQuote(
   input: LiveQuoteInput,
 ): Promise<LiveRateQuote> {
   const districts = await getDistrictIds();
-  const from = districts.get(normalizedLocationKey(carrierDistrictName(input.pickup)));
-  const to = districts.get(normalizedLocationKey(carrierDistrictName(input.destination)));
+  const from = districts.get(normalizedLocationKey(carrierDistrictName(input.pickup.district)));
+  const to = districts.get(normalizedLocationKey(carrierDistrictName(input.destination.district)));
 
   if (!from || !to) {
     throw new Error("Location is not available in the Steadfast calculator");
@@ -104,8 +104,8 @@ export async function getSteadfastQuote(
     sourceUrl: pricingUrl,
     notes:
       quote.cod?.rate != null
-        ? `Official live calculator. COD charge ${quote.cod.rate}%.`
-        : "Official live calculator. Prepaid delivery only.",
+        ? `Official live district-level calculator quote. The calculator prices by pickup/delivery district (not neighborhood); COD charge ${quote.cod.rate}%. Parcel dimensions and special handling can change the bill.`
+        : "Official live district-level calculator quote. The calculator prices by pickup/delivery district (not neighborhood). Prepaid delivery only; parcel dimensions and special handling can change the bill.",
     checkedAt: new Date().toISOString(),
     rankEligible: true,
   };

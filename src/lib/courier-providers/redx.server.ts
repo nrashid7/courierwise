@@ -47,9 +47,15 @@ const quoteSchema = z.object({
 
 interface RedxDistrict {
   name: string;
-  pickupAreaId: number;
-  deliveryAreaId: number;
-  hasDistrictArea: boolean;
+  areas: RedxArea[];
+}
+
+export interface RedxArea {
+  id: number;
+  name: string;
+  pickupAvailable: boolean;
+  deliveryAvailable: boolean;
+  codAvailable: boolean;
 }
 
 let districtCache:
@@ -66,32 +72,39 @@ export function parseRedxDistricts(payload: unknown) {
   const districts = new Map<string, RedxDistrict>();
   for (const division of tree.body.Divisions) {
     for (const district of division.Districts) {
-      // A district-level user selection must not silently map to the first
-      // locality in REDX's list (which can be a remote upazila). Prefer an
-      // area explicitly named for the district; otherwise retain a proxy ID
-      // only so we can show a diagnostic quote without ranking it.
-      const districtArea = district.Areas.find(
-        (area) => normalizedLocationKey(area.NAME) === normalizedLocationKey(district.NAME),
-      );
-      const pickupArea =
-        (districtArea?.IS_PICKUP_AVAILABLE !== false ? districtArea : undefined) ??
-        district.Areas.find((area) => area.IS_PICKUP_AVAILABLE !== false);
-      const deliveryArea =
-        (districtArea?.IS_HOME_DELIVERY !== false ? districtArea : undefined) ??
-        district.Areas.find((area) => area.IS_HOME_DELIVERY !== false);
-      if (!pickupArea || !deliveryArea) continue;
-
       const record: RedxDistrict = {
         name: district.NAME,
-        pickupAreaId: pickupArea.ID,
-        deliveryAreaId: deliveryArea.ID,
-        hasDistrictArea: Boolean(districtArea),
+        areas: district.Areas.map((area) => ({
+          id: area.ID,
+          name: area.NAME,
+          pickupAvailable: area.IS_PICKUP_AVAILABLE !== false,
+          deliveryAvailable: area.IS_HOME_DELIVERY !== false,
+          codAvailable: area.IS_COD_AVAILABLE !== false,
+        })),
       };
       districts.set(normalizedLocationKey(district.NAME), record);
       districts.set(normalizedLocationKey(carrierDistrictName(district.NAME)), record);
     }
   }
   return districts;
+}
+
+export async function getRedxAreaChoices(districtName: string) {
+  const districts = await getDistricts();
+  const district = districts.get(
+    normalizedLocationKey(carrierDistrictName(districtName)),
+  );
+  if (!district) return [];
+  const grouped = new Map<string, RedxArea[]>();
+  for (const area of district.areas) {
+    const key = normalizedLocationKey(area.name);
+    grouped.set(key, [...(grouped.get(key) ?? []), area]);
+  }
+  return [...grouped.values()]
+    .filter((areas) => areas.length === 1)
+    .map(([{ id: _id, ...area }]) => area)
+    .filter((area) => area.deliveryAvailable || area.pickupAvailable)
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 async function getDistricts() {
@@ -119,18 +132,37 @@ export function parseRedxQuote(payload: unknown) {
 
 export async function getRedxQuote(input: LiveQuoteInput): Promise<LiveRateQuote> {
   const districts = await getDistricts();
-  const from = districts.get(normalizedLocationKey(carrierDistrictName(input.pickup)));
-  const to = districts.get(normalizedLocationKey(carrierDistrictName(input.destination)));
+  const from = districts.get(normalizedLocationKey(carrierDistrictName(input.pickup.district)));
+  const to = districts.get(normalizedLocationKey(carrierDistrictName(input.destination.district)));
   if (!from || !to) {
     throw new Error("Location is not available in the REDX calculator");
+  }
+
+  const pickupMatches = from.areas.filter(
+    (area) =>
+      area.pickupAvailable &&
+      normalizedLocationKey(area.name) === normalizedLocationKey(input.pickup.locality),
+  );
+  const deliveryMatches = to.areas.filter(
+    (area) =>
+      area.deliveryAvailable &&
+      normalizedLocationKey(area.name) === normalizedLocationKey(input.destination.locality),
+  );
+  if (pickupMatches.length !== 1 || deliveryMatches.length !== 1) {
+    throw new Error("Select an exact pickup and delivery area listed by REDX");
+  }
+  const [pickupArea] = pickupMatches;
+  const [deliveryArea] = deliveryMatches;
+  if (input.codAmount > 0 && !deliveryArea.codAvailable) {
+    throw new Error("REDX does not support COD collection in the selected delivery area");
   }
 
   const url = new URL(calculatorUrl);
   url.search = new URLSearchParams({
     weight: String(Math.round(input.weight * 1000)),
     price: String(Math.round(input.codAmount)),
-    pickupAreaId: String(from.pickupAreaId),
-    deliveryAreaId: String(to.deliveryAreaId),
+    pickupAreaId: String(pickupArea.id),
+    deliveryAreaId: String(deliveryArea.id),
   }).toString();
 
   const response = await fetchPublic(url.toString(), {
@@ -143,17 +175,14 @@ export async function getRedxQuote(input: LiveQuoteInput): Promise<LiveRateQuote
   if (payload.isError) throw new Error("REDX price source returned an error");
 
   const { shopupCharge, cod } = payload.body;
-  const exactDistrictMatch = from.hasDistrictArea && to.hasDistrictArea;
   return {
     courier_name: "REDX",
     deliveryCharge: shopupCharge,
     codFee: cod,
     total: shopupCharge + cod,
     sourceUrl,
-    notes: exactDistrictMatch
-      ? "Official live calculator using the district-named area. The form only captures district-level locations; confirm the exact locality's availability and fee. Delivery and COD charges are VAT inclusive."
-      : "Official live calculator returned a proxy locality because the form only captures districts. This is not a reliable exact-location quote and is not ranked. Delivery and COD charges are VAT inclusive.",
+    notes: `Official live calculator using exact REDX areas: ${pickupArea.name} → ${deliveryArea.name}. Delivery and COD charges are VAT inclusive.`,
     checkedAt: new Date().toISOString(),
-    rankEligible: exactDistrictMatch,
+    rankEligible: true,
   };
 }

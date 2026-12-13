@@ -77,6 +77,8 @@ const searchSchema = z
   .object({
     pickup: z.string().default("Dhaka"),
     destination: z.string().default("Dhaka"),
+    pickupArea: z.string().optional(),
+    destinationArea: z.string().optional(),
     canonicalZone: z.enum(CANONICAL_ZONE_ENUM).optional(),
     // Backward-compat: old links used a human zone string.
     zone: z.string().optional(),
@@ -92,6 +94,8 @@ const searchSchema = z
     return {
       pickup: s.pickup,
       destination: s.destination,
+      pickupArea: s.pickupArea,
+      destinationArea: s.destinationArea,
       canonicalZone: canonical,
       weight: s.weight,
       cod: s.cod,
@@ -126,6 +130,8 @@ function ResultsPage() {
   const search = Route.useSearch() as {
     pickup: string;
     destination: string;
+    pickupArea?: string;
+    destinationArea?: string;
     canonicalZone: CanonicalZone;
     weight: number;
     cod: number;
@@ -153,15 +159,26 @@ function ResultsPage() {
     queryKey: [
       "live_courier_quotes",
       search.pickup,
+      search.pickupArea,
       search.destination,
+      search.destinationArea,
       search.weight,
       effectiveCod,
     ],
+    enabled: Boolean(search.pickupArea && search.destinationArea),
     queryFn: () =>
       fetchLiveQuotes({
         data: {
-          pickup: search.pickup,
-          destination: search.destination,
+          pickup: {
+            country: "BD",
+            district: search.pickup,
+            locality: search.pickupArea ?? "",
+          },
+          destination: {
+            country: "BD",
+            district: search.destination,
+            locality: search.destinationArea ?? "",
+          },
           weight: search.weight,
           cod: effectiveCod,
         },
@@ -287,7 +304,7 @@ function ResultsPage() {
                   : "Checking available rates"}
               </h2>
               <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
-                <SummaryChip label="Route" value={`${search.pickup} to ${search.destination}`} />
+                <SummaryChip label="Route" value={`${search.pickup} · ${search.pickupArea ?? "area not set"} to ${search.destination} · ${search.destinationArea ?? "area not set"}`} />
                 <SummaryChip label="Zone" value={zoneLabel} />
                 <SummaryChip label="Weight" value={`${search.weight} kg`} />
                 <SummaryChip
