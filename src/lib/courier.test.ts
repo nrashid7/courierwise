@@ -9,6 +9,7 @@ import {
 } from "@/lib/courier";
 
 function slab(overrides: Partial<CourierRateSlab> = {}): CourierRateSlab {
+  const checkedAt = new Date().toISOString();
   return {
     id: crypto.randomUUID(),
     courier_name: "Pathao",
@@ -28,8 +29,8 @@ function slab(overrides: Partial<CourierRateSlab> = {}): CourierRateSlab {
     confidence_score: 0.95,
     estimated_flag: false,
     verified_by: null,
-    last_verified_date: "2026-05-21",
-    last_verified_at: "2026-05-21T00:00:00.000Z",
+    last_verified_date: checkedAt.slice(0, 10),
+    last_verified_at: checkedAt,
     active: true,
     canonical_zone: "INSIDE_DHAKA",
     ...overrides,

@@ -65,7 +65,7 @@ function getFreshness(
   if (days <= 7) return { label: "Source checked this week", tone: "fresh" };
   if (days <= 30) return { label: `Source checked ${monthDay}`, tone: "recent" };
   if (days <= 90) return { label: `Source checked ${monthYear}`, tone: "stale" };
-  return { label: "Confirm before booking", tone: "old" };
+  return { label: `Last source check ${monthDay}, ${verified.getFullYear()} — needs recheck`, tone: "old" };
 }
 
 const searchSchema = z
@@ -102,13 +102,13 @@ export const Route = createFileRoute("/results")({
       {
         name: "description",
         content:
-          "Ranked courier options for your parcel — delivery fee plus COD fee combined, so you can pick the cheapest courier before booking.",
+          "Compare live courier quotes with clearly dated reference rate cards, including delivery and COD fees.",
       },
       { property: "og:title", content: "Courier rate results — CourierWise" },
       {
         property: "og:description",
         content:
-          "Compare ranked Pathao, REDX, Steadfast, and Delivery Tiger quotes with COD-aware totals for your parcel.",
+          "Compare current live courier quotes and clearly dated courier rate-card references with COD-aware totals.",
       },
       { property: "og:url", content: absoluteUrl("/results") },
     ],
@@ -195,14 +195,14 @@ function ResultsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isLoading, search.canonicalZone, search.weight, effectiveCod, codMode]);
 
-  const hasEstimated =
-    quotes.length > 0 &&
-    quotes.some(
-      (q) =>
-        q.slab.verification_status === "ESTIMATED" ||
-        q.slab.estimated_flag ||
-        q.overflow,
-    );
+  const liveCount = quotes.filter((quote) => quote.sourceKind === "live").length;
+  const currentQuotes = quotes.filter((quote) => quote.rankEligible);
+  const referenceQuotes = quotes.filter((quote) => !quote.rankEligible);
+  const partialLiveQuotes = (liveQuery.data?.quotes ?? []).filter(
+    (quote) => quote.total == null,
+  );
+  const unavailableLiveProviders = Object.keys(liveQuery.data?.providerErrors ?? {});
+  const hasEstimated = referenceQuotes.length > 0;
 
 
   const weightOverLimit = search.weight > 10;
@@ -218,12 +218,8 @@ function ResultsPage() {
   };
 
   const verificationLabel = (() => {
-    const liveCount = quotes.filter((quote) => quote.sourceKind === "live").length;
-    if (liveCount > 0 && liveCount === quotes.length) {
-      return "Official live rates checked just now";
-    }
     if (liveCount > 0) {
-      return `${liveCount} live rate${liveCount === 1 ? "" : "s"} checked now; other rates show their latest source check`;
+      return `${liveCount} live rate${liveCount === 1 ? "" : "s"} checked now; other cards are reference rates, not live quotes`;
     }
     let newest: number | null = null;
     for (const q of quotes) {
@@ -232,7 +228,7 @@ function ResultsPage() {
       const t = new Date(raw).getTime();
       if (!Number.isNaN(t) && (newest === null || t > newest)) newest = t;
     }
-    if (newest === null) return "Rates should be verified before booking";
+    if (newest === null) return "No live rate or dated source check is available for this route";
     const monthYear = new Date(newest).toLocaleDateString("en-US", {
       month: "long",
       year: "numeric",
@@ -330,6 +326,20 @@ function ResultsPage() {
           surcharges, and courier promotions.
         </p>
 
+        {(partialLiveQuotes.length > 0 || unavailableLiveProviders.length > 0) && (
+          <p className="mt-2 rounded-lg border bg-card px-3 py-2 text-xs text-muted-foreground">
+            {partialLiveQuotes.map((quote) =>
+              `${quote.courier_name} returned a delivery fee, but no complete total because its COD fee is unavailable.`,
+            ).join(" ")}
+            {unavailableLiveProviders.map((name) =>
+              `${name} did not return a live quote for this route.`,
+            ).join(" ")}
+          </p>
+        )}
+        <p className="mt-2 text-xs text-muted-foreground">
+          Live calculators are connected for REDX, CarryBee, and Steadfast. Other couriers are shown only when a dated, attributable rate source is available; reference prices are not presented as live quotes.
+        </p>
+
 
         {hasEstimated && (
           <div
@@ -338,10 +348,10 @@ function ResultsPage() {
           >
             <Info className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
             <p>
-              Some rates below are <strong>estimated</strong> — couriers do not publish
-              full pricing for every weight slab. Verify with your courier before
-              booking, and <strong>submit a correction</strong> using the button on
-              any card to help us improve accuracy.
+              Only cards in “Current route quotes” are live or recently checked
+              official prices. Other cards are older rate cards or community
+              references; confirm them with the courier before booking. You can
+              <strong> submit a correction</strong> from any reference card.
             </p>
           </div>
         )}
@@ -392,26 +402,52 @@ function ResultsPage() {
 
         {!isLoading && quotes.length > 0 && (
           <div className="mt-6">
-            <h2 className="text-base font-semibold tracking-tight">Courier options</h2>
+            <h2 className="text-base font-semibold tracking-tight">Current route quotes</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Ranked from lowest total cost to highest.
+              {currentQuotes.length > 0
+                ? "Live or recently checked official prices, ranked by total cost."
+                : "No current eligible quote is available for this route."}
             </p>
           </div>
         )}
 
         <div className="mt-3 space-y-3">
-          {quotes.map((q, i) => (
+          {currentQuotes.map((q, i) => (
             <ResultCard
               key={q.slab.id}
               quote={q}
               rank={i + 1}
-              cheapestTotal={quotes[0]?.total ?? q.total}
+              cheapestTotal={currentQuotes[0]?.total ?? q.total}
               canonicalZone={search.canonicalZone}
               zoneLabel={zoneLabel}
               userWeight={search.weight}
               userCod={effectiveCod}
             />
           ))}
+          {referenceQuotes.length > 0 && (
+            <section aria-labelledby="reference-rates-heading" className="pt-4">
+              <h2 id="reference-rates-heading" className="text-base font-semibold tracking-tight">
+                Rate-card references — not live quotes
+              </h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Listed by amount for reference only. Stale and community rates are not ranked against current quotes.
+              </p>
+              <div className="mt-3 space-y-3">
+                {referenceQuotes.map((q) => (
+                  <ResultCard
+                    key={q.slab.id}
+                    quote={q}
+                    rank={null}
+                    cheapestTotal={currentQuotes[0]?.total ?? q.total}
+                    canonicalZone={search.canonicalZone}
+                    zoneLabel={zoneLabel}
+                    userWeight={search.weight}
+                    userCod={effectiveCod}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
           {!isLoading && quotes.length === 0 && (
             <div className="rounded-2xl border bg-card p-6 text-center">
               <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-muted">
@@ -460,7 +496,7 @@ function ResultCard({
   userCod,
 }: {
   quote: SlabQuoteResult;
-  rank: number;
+  rank: number | null;
   cheapestTotal: number;
   canonicalZone: CanonicalZone;
   zoneLabel: string;
@@ -493,6 +529,10 @@ function ResultCard({
                 <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" />
                 Cheapest
               </span>
+            ) : rank === null ? (
+              <span className="rounded-full bg-muted px-2.5 py-1 text-xs font-semibold text-muted-foreground">
+                Reference
+              </span>
             ) : (
               <span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-semibold text-secondary-foreground">
                 #{rank}
@@ -501,7 +541,7 @@ function ResultCard({
             <h3 className={`font-bold tracking-tight ${cheapest ? "text-lg" : "text-base"}`}>{quote.courier_name}</h3>
             <span
               className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold ${toneClasses}`}
-              title={`Verification: ${quote.slab.verification_status} - Confidence: ${quote.slab.confidence_score}`}
+              title={`Source status: ${conf.label} - Confidence: ${quote.slab.confidence_score}`}
             >
               {conf.label}
             </span>
@@ -522,7 +562,7 @@ function ResultCard({
           <div className={`font-black tabular-nums ${cheapest ? "text-2xl" : "text-xl"}`}>
             ৳{quote.total.toFixed(0)}
           </div>
-          {quote.rankEligible && !cheapest && diff > 0 && (
+          {rank !== null && quote.rankEligible && !cheapest && diff > 0 && (
             <div className="text-[11px] font-medium text-muted-foreground">
               ৳{diff} more than cheapest
             </div>
@@ -547,8 +587,7 @@ function ResultCard({
 
       {!quote.rankEligible && (
         <p className="mt-2 rounded-lg border border-warning/35 bg-warning/10 px-3 py-2 text-xs text-warning-foreground">
-          Shown for reference, but excluded from the definitive cheapest ranking
-          until its current official pricing is verified.
+          Reference only. This price was not checked live and is excluded from the current-price ranking.
         </p>
       )}
 

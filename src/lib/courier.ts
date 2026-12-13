@@ -224,6 +224,12 @@ export function rankSlabQuotes(
       ? `${slab.max_weight}+ kg (extrapolated)`
       : `${slab.min_weight}–${slab.max_weight} kg slab`;
 
+    const sourceDate = slab.last_verified_at ?? slab.last_verified_date;
+    const sourceTime = sourceDate ? new Date(sourceDate).getTime() : Number.NaN;
+    const sourceAgeDays = Number.isNaN(sourceTime)
+      ? Number.POSITIVE_INFINITY
+      : (Date.now() - sourceTime) / 86_400_000;
+
     results.push({
       courier_name: courier,
       slab,
@@ -234,9 +240,11 @@ export function rankSlabQuotes(
       overflow,
       sourceKind: "slab",
       rankEligible:
-        courier !== "Delivery Tiger" &&
-        slab.verification_status !== "OUTDATED" &&
-        slab.verification_status !== "DISPUTED",
+        slab.source_type === "official" &&
+        slab.verification_status === "VERIFIED" &&
+        !slab.estimated_flag &&
+        sourceAgeDays >= 0 &&
+        sourceAgeDays <= 90,
     });
   }
 
@@ -309,24 +317,36 @@ export function confidenceLabel(slab: CourierRateSlab, overflow = false): {
   if (slab.source_type === "live") {
     return { label: "Live rate", tone: "success" };
   }
+  if (slab.verification_status === "DISPUTED") {
+    return { label: "Disputed", tone: "warning" };
+  }
+  if (slab.verification_status === "OUTDATED") {
+    return { label: "Needs recheck", tone: "warning" };
+  }
+  if (slab.verification_status === "VERIFIED") {
+    const sourceDate = slab.last_verified_at ?? slab.last_verified_date;
+    const sourceTime = sourceDate ? new Date(sourceDate).getTime() : Number.NaN;
+    const sourceAgeDays = (Date.now() - sourceTime) / 86_400_000;
+    if (
+      slab.source_type !== "official" ||
+      slab.estimated_flag ||
+      Number.isNaN(sourceTime) ||
+      sourceAgeDays < 0 ||
+      sourceAgeDays > 90
+    ) {
+      return { label: "Needs recheck", tone: "warning" };
+    }
+    return { label: "Official rate card", tone: "success" };
+  }
   if (overflow) {
     return { label: "Estimated", tone: "muted" };
   }
-  const score = Number(slab.confidence_score) || 0;
-  if (slab.verification_status === "VERIFIED") {
-    return { label: "Verified", tone: "success" };
-  }
   if (slab.verification_status === "COMMUNITY_VERIFIED") {
-    return { label: "Community Verified", tone: "warning" };
+    return { label: "Community sourced", tone: "warning" };
   }
   if (slab.verification_status === "ESTIMATED" || slab.estimated_flag) {
     return { label: "Estimated", tone: "muted" };
   }
-  if (slab.verification_status === "OUTDATED") {
-    return { label: "Outdated", tone: "warning" };
-  }
-  if (slab.verification_status === "DISPUTED") {
-    return { label: "Disputed", tone: "warning" };
-  }
+  const score = Number(slab.confidence_score) || 0;
   return { label: score >= 0.5 ? "Likely accurate" : "Unverified", tone: "muted" };
 }
