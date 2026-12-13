@@ -1,4 +1,4 @@
-import { findLocation, locationGroup } from "@/lib/locations";
+import { findLocation, locationGroup, normalizedProviderLocalityKey } from "@/lib/locations";
 
 export type Zone =
   | "Inside Dhaka"
@@ -162,8 +162,12 @@ export function inferZone(
   pickupLocality?: string,
   destinationLocality?: string,
 ): CanonicalZone {
-  const pickupLocalityGroup = pickupLocality ? locationGroup(pickupLocality) : null;
-  const destinationLocalityGroup = destinationLocality ? locationGroup(destinationLocality) : null;
+  const pickupLocalityGroup = pickupLocality
+    ? locationGroup(normalizedProviderLocalityKey(pickupLocality, pickup))
+    : null;
+  const destinationLocalityGroup = destinationLocality
+    ? locationGroup(normalizedProviderLocalityKey(destinationLocality, destination))
+    : null;
   const p = pickupLocalityGroup === "suburban" ? "suburban" : locationGroup(pickup);
   const d = destinationLocalityGroup === "suburban" ? "suburban" : locationGroup(destination);
 

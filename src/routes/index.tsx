@@ -83,12 +83,11 @@ function Index() {
               Built for BD f-commerce sellers
             </div>
             <h1 className="mt-5 max-w-2xl text-4xl font-bold leading-tight tracking-tight text-foreground sm:text-5xl">
-              Pick the courier that protects your margin before you book.
+              Compare courier costs before you book.
             </h1>
             <p className="mt-4 max-w-xl text-base leading-7 text-muted-foreground sm:text-lg">
-              Compare courier pricing across Bangladesh for a single parcel or
-              an entire day's orders. See total delivery + COD costs side by
-              side before booking.
+              Compare live calculator prices where available, dated rate cards,
+              and COD fees for single or bulk shipments across Bangladesh.
             </p>
             <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
               <Link to="/compare">
@@ -113,13 +112,13 @@ function Index() {
           <div className="rounded-2xl border bg-card p-4 shadow-xl shadow-foreground/5">
             <div className="rounded-xl bg-secondary p-4">
               <div className="flex items-center justify-between text-sm">
-                <span className="font-semibold">Sample quote</span>
+                <span className="font-semibold">How prices are sourced</span>
                 <span className="rounded-full bg-muted px-2 py-1 text-[11px] font-semibold text-muted-foreground">
-                  Illustrative example only
+                  Source type varies by courier
                 </span>
               </div>
               <p className="mt-1 text-xs text-muted-foreground">
-                Dhaka → Chattogram • 1kg • COD ৳1,500
+                Dhaka to Chattogram / 1 kg / COD ৳1,500
               </p>
               <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 text-sm">
                 <RoutePill label="Dhaka" />
@@ -129,14 +128,14 @@ function Index() {
             </div>
 
             <div className="mt-4 space-y-3">
-              <QuotePreview courier="REDX" price="৳127" meta="Live check available" active />
-              <QuotePreview courier="Pathao" price="৳138" meta="1kg + COD ৳1,500" />
-              <QuotePreview courier="Steadfast" price="৳149" meta="Estimated slab" />
+              <QuotePreview courier="REDX" price="Exact-area calculator" meta="Live quote when the route is supported" active />
+              <QuotePreview courier="Pathao" price="Published rate card" meta="Dated reference by route class" />
+              <QuotePreview courier="Steadfast" price="District calculator" meta="Live quote at district level" />
             </div>
           </div>
         </section>
 
-        <section className="mt-10 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="mt-12 grid gap-6 border-y py-7 sm:grid-cols-2 sm:gap-8 lg:grid-cols-4">
           <Feature
             icon={<Calculator className="h-5 w-5" />}
             title="Ranked by total cost"
@@ -203,8 +202,8 @@ function QuotePreview({
         <p className="mt-0.5 text-xs text-muted-foreground">{meta}</p>
       </div>
       <div className="text-right">
-        <p className="text-lg font-bold tabular-nums">{price}</p>
-        {active && <p className="text-[11px] font-semibold text-primary">Best fit</p>}
+        <p className="max-w-40 text-sm font-bold leading-5">{price}</p>
+        {active && <p className="text-[11px] font-semibold text-primary">Area-based quote</p>}
       </div>
     </div>
   );
@@ -220,7 +219,7 @@ function Feature({
   text: string;
 }) {
   return (
-    <div className="rounded-xl border bg-card p-4 shadow-sm">
+    <div className="border-l-2 border-primary/25 pl-4">
       <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-accent text-accent-foreground">
         {icon}
       </div>

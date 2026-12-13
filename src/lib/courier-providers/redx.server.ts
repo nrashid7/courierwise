@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { LiveRateQuote } from "@/lib/courier";
-import { carrierDistrictName, normalizedLocationKey } from "@/lib/locations";
+import { carrierDistrictName, normalizedLocationKey, normalizedProviderLocalityKey } from "@/lib/locations";
 import { fetchPublic } from "@/lib/courier-providers/shared.server";
 import type { LiveQuoteInput } from "@/lib/courier-providers/types";
 
@@ -141,12 +141,14 @@ export async function getRedxQuote(input: LiveQuoteInput): Promise<LiveRateQuote
   const pickupMatches = from.areas.filter(
     (area) =>
       area.pickupAvailable &&
-      normalizedLocationKey(area.name) === normalizedLocationKey(input.pickup.locality),
+      normalizedProviderLocalityKey(area.name, input.pickup.district) ===
+      normalizedProviderLocalityKey(input.pickup.locality, input.pickup.district),
   );
   const deliveryMatches = to.areas.filter(
     (area) =>
       area.deliveryAvailable &&
-      normalizedLocationKey(area.name) === normalizedLocationKey(input.destination.locality),
+      normalizedProviderLocalityKey(area.name, input.destination.district) ===
+      normalizedProviderLocalityKey(input.destination.locality, input.destination.district),
   );
   if (pickupMatches.length !== 1 || deliveryMatches.length !== 1) {
     throw new Error("Select an exact pickup and delivery area listed by REDX");

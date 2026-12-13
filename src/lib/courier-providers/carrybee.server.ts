@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { LiveRateQuote } from "@/lib/courier";
-import { carrierDistrictName, normalizedLocationKey } from "@/lib/locations";
+import { carrierDistrictName, normalizedLocationKey, normalizedProviderLocalityKey } from "@/lib/locations";
 import { fetchPublic } from "@/lib/courier-providers/shared.server";
 import type { LiveQuoteInput } from "@/lib/courier-providers/types";
 
@@ -108,10 +108,10 @@ export async function getCarryBeeQuote(
     throw new Error("Location is not available in the CarryBee calculator");
   }
   const fromZone = await getZoneIds(from).then((zones) =>
-    zones.get(normalizedLocationKey(input.pickup.locality)),
+    zones.get(normalizedProviderLocalityKey(input.pickup.locality, input.pickup.district)),
   );
   const toZone = await getZoneIds(to).then((zones) =>
-    zones.get(normalizedLocationKey(input.destination.locality)),
+    zones.get(normalizedProviderLocalityKey(input.destination.locality, input.destination.district)),
   );
   if (!fromZone || !toZone) {
     throw new Error("Select exact pickup and delivery zones listed by CarryBee");

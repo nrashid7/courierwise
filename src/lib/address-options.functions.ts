@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getCarryBeeZoneChoices } from "@/lib/courier-providers/carrybee.server";
 import { getRedxAreaChoices } from "@/lib/courier-providers/redx.server";
-import { findLocation, normalizedLocationKey } from "@/lib/locations";
+import { findLocation, normalizedProviderLocalityKey } from "@/lib/locations";
 
 const inputSchema = z.object({ district: z.string().min(1).max(100) });
 
@@ -27,7 +27,7 @@ export const getCourierAddressOptions = createServerFn({ method: "GET" })
     >();
     if (redxResult.status === "fulfilled") {
       for (const area of redxResult.value) {
-        const key = normalizedLocationKey(area.name);
+        const key = normalizedProviderLocalityKey(area.name, district);
         const option = optionMap.get(key) ?? {
           name: area.name,
           redxPickupAvailable: false,
@@ -41,7 +41,7 @@ export const getCourierAddressOptions = createServerFn({ method: "GET" })
     }
     if (carryBeeResult.status === "fulfilled") {
       for (const zone of carryBeeResult.value) {
-        const key = normalizedLocationKey(zone.name);
+        const key = normalizedProviderLocalityKey(zone.name, district);
         const option = optionMap.get(key) ?? {
           name: zone.name,
           redxPickupAvailable: false,

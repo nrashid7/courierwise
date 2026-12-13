@@ -35,6 +35,7 @@ import { submitVerification } from "@/lib/verifications.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { getLiveCourierQuotes } from "@/lib/live-quotes.functions";
 import { absoluteUrl } from "@/lib/site";
+import { providerLocalityLabel } from "@/lib/locations";
 
 const CANONICAL_ZONE_ENUM = [
   "INSIDE_DHAKA",
@@ -70,7 +71,7 @@ function getFreshness(
   if (days <= 7) return { label: "Source checked this week", tone: "fresh" };
   if (days <= 30) return { label: `Source checked ${monthDay}`, tone: "recent" };
   if (days <= 90) return { label: `Source checked ${monthYear}`, tone: "stale" };
-  return { label: `Last source check ${monthDay}, ${verified.getFullYear()} — needs recheck`, tone: "old" };
+  return { label: `Last source check ${monthDay}, ${verified.getFullYear()}: needs recheck`, tone: "old" };
 }
 
 const searchSchema = z
@@ -107,13 +108,13 @@ export const Route = createFileRoute("/results")({
   validateSearch: (search) => searchSchema.parse(search),
   head: () => ({
     meta: [
-      { title: "Courier rate results — CourierWise" },
+      { title: "Courier rate results: CourierWise" },
       {
         name: "description",
         content:
           "Compare live courier quotes with clearly dated reference rate cards, including delivery and COD fees.",
       },
-      { property: "og:title", content: "Courier rate results — CourierWise" },
+      { property: "og:title", content: "Courier rate results: CourierWise" },
       {
         property: "og:description",
         content:
@@ -152,7 +153,9 @@ function ResultsPage() {
     },
   });
 
-  const [codMode, setCodMode] = useState<"cod" | "prepaid">("cod");
+  const [codMode, setCodMode] = useState<"cod" | "prepaid">(
+    search.cod > 0 ? "cod" : "prepaid",
+  );
   const effectiveCod = codMode === "prepaid" ? 0 : search.cod;
   const fetchLiveQuotes = useServerFn(getLiveCourierQuotes);
   const liveQuery = useQuery({
@@ -268,7 +271,7 @@ function ResultsPage() {
           : `COD ৳${search.cod}`;
       const header = `CourierWise Quote\n${search.weight}kg • ${zoneLabel} • ${codLine}`;
       const lines = top
-        .map((q) => `${q.courier_name} — ৳${q.total.toFixed(0)}`)
+        .map((q) => `${q.courier_name}: ৳${q.total.toFixed(0)}`)
         .join("\n");
       const footer = `${verificationLabel}\n${url}`;
       const text = `${header}\n\n${lines}\n\n${footer}`;
@@ -281,7 +284,7 @@ function ResultsPage() {
 
   return (
     <div className="min-h-dvh bg-background">
-      <header className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-4 sm:px-6">
+      <header className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-4 sm:px-6">
         <Link to="/compare">
           <Button variant="ghost" size="icon" aria-label="Back to compare form">
             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
@@ -293,18 +296,18 @@ function ResultsPage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 pb-16 sm:px-6">
-        <section className="rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
+      <main className="mx-auto max-w-4xl px-4 pb-16 sm:px-6">
+        <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-md shadow-foreground/5 sm:p-7">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
               <p className="text-xs font-semibold uppercase text-primary">Quote summary</p>
               <h2 className="mt-1 text-2xl font-bold tracking-tight">
                 {quotes.length > 0
-                  ? `${quotes.length} courier options found`
+                  ? `${currentQuotes.length} current quote${currentQuotes.length === 1 ? "" : "s"}${referenceQuotes.length > 0 ? `, ${referenceQuotes.length} reference${referenceQuotes.length === 1 ? "" : "s"}` : ""}`
                   : "Checking available rates"}
               </h2>
-              <div className="mt-3 flex flex-wrap gap-2 text-xs text-muted-foreground">
-                <SummaryChip label="Route" value={`${search.pickup} · ${search.pickupArea ?? "area not set"} to ${search.destination} · ${search.destinationArea ?? "area not set"}`} />
+              <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+                <SummaryChip label="Route" value={`${search.pickupArea ? `${providerLocalityLabel(search.pickupArea, search.pickup)}, ` : ""}${search.pickup} → ${search.destinationArea ? `${providerLocalityLabel(search.destinationArea, search.destination)}, ` : ""}${search.destination}`} />
                 <SummaryChip label="Zone" value={zoneLabel} />
                 <SummaryChip label="Weight" value={`${search.weight} kg`} />
                 <SummaryChip
@@ -318,7 +321,7 @@ function ResultsPage() {
               <button
                 type="button"
                 onClick={() => setCodMode("cod")}
-                className={`h-9 flex-1 rounded-lg px-3 transition sm:flex-none ${
+              className={`h-11 flex-1 rounded-lg px-4 transition-colors duration-150 active:scale-[0.99] sm:flex-none ${
                   codMode === "cod"
                     ? "bg-background text-foreground shadow-sm"
                     : "text-muted-foreground"
@@ -330,7 +333,7 @@ function ResultsPage() {
               <button
                 type="button"
                 onClick={() => setCodMode("prepaid")}
-                className={`h-9 flex-1 rounded-lg px-3 transition sm:flex-none ${
+              className={`h-11 flex-1 rounded-lg px-4 transition-colors duration-150 active:scale-[0.99] sm:flex-none ${
                   codMode === "prepaid"
                     ? "bg-background text-foreground shadow-sm"
                     : "text-muted-foreground"
@@ -353,6 +356,7 @@ function ResultsPage() {
             {partialLiveQuotes.map((quote) =>
               `${quote.courier_name} returned a delivery fee, but no complete total because its COD fee is unavailable.`,
             ).join(" ")}
+            {partialLiveQuotes.length > 0 && unavailableLiveProviders.length > 0 ? " " : ""}
             {unavailableLiveProviders.map((name) =>
               `${name} did not return a live quote for this route.`,
             ).join(" ")}
@@ -448,9 +452,9 @@ function ResultsPage() {
             />
           ))}
           {referenceQuotes.length > 0 && (
-            <section aria-labelledby="reference-rates-heading" className="pt-4">
+            <section aria-labelledby="reference-rates-heading" className="mt-6 rounded-2xl border border-border/70 bg-muted/30 p-4 sm:p-5">
               <h2 id="reference-rates-heading" className="text-base font-semibold tracking-tight">
-                Rate-card references — not live quotes
+                Rate-card references: not live quotes
               </h2>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 Listed by amount for reference only. Stale and community rates are not ranked against current quotes.
@@ -503,9 +507,10 @@ function ResultsPage() {
 
 function SummaryChip({ label, value }: { label: string; value: string }) {
   return (
-    <span className="rounded-full border bg-background px-3 py-1.5">
-      <span className="font-medium text-foreground">{label}:</span> {value}
-    </span>
+    <div className="min-w-0 rounded-xl border bg-background px-3 py-2.5">
+      <span className="block text-[11px] font-medium text-muted-foreground">{label}</span>
+      <span className="mt-0.5 block break-words text-sm font-semibold leading-5 text-foreground">{value}</span>
+    </div>
   );
 }
 
@@ -538,10 +543,12 @@ function ResultCard({
 
   return (
     <div
-      className={`rounded-2xl border bg-card shadow-sm transition ${
+      className={`rounded-2xl border bg-card transition-colors duration-200 ${
         cheapest
-          ? "border-primary p-4 shadow-primary/10 ring-2 ring-primary/15"
-          : "p-3"
+          ? "border-primary/70 bg-primary/[0.035] p-5 shadow-sm shadow-primary/10 ring-1 ring-primary/15"
+          : rank === null
+            ? "border-border/70 bg-muted/20 p-4"
+            : "border-border/80 p-4"
       }`}
     >
       <div className="flex items-start justify-between gap-4">
@@ -597,7 +604,7 @@ function ResultCard({
         <Stat label="Delivery" value={`৳${quote.deliveryCharge.toFixed(0)}`} />
         <Stat
           label="COD fee"
-          value={userCod === 0 ? "—" : `৳${quote.codFee.toFixed(0)}`}
+          value={userCod === 0 ? "None" : quote.codFee === null ? "Unavailable" : `৳${quote.codFee.toFixed(0)}`}
         />
       </div>
 
@@ -739,7 +746,7 @@ function ReportDialog({
         canonical_zone: canonicalZone,
         zone_label: zoneLabel,
       });
-      toast.success("Thanks — report submitted.");
+      toast.success("Thanks. Your report was submitted.");
       setOpen(false);
       setIssue(""); setActual(""); setScreenshotNote(""); setReporterContact(""); setWebsite("");
     } catch (err) {
@@ -824,7 +831,7 @@ function ReportDialog({
               id="rd-contact"
               value={reporterContact}
               onChange={(e) => setReporterContact(e.target.value)}
-              placeholder="Phone, email, or page name — so we can follow up"
+              placeholder="Phone, email or page name for follow-up"
               maxLength={200}
             />
           </div>
@@ -896,7 +903,7 @@ function VerifyDialog({
         },
 
       });
-      toast.success("Thanks — verification submitted for review.");
+      toast.success("Thanks. Your verification was submitted for review.");
       setOpen(false);
       setSubmittedPrice(""); setEvidenceUrl(""); setSubmitterContact(""); setNotes(""); setWebsite("");
     } catch (err) {

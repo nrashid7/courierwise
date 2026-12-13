@@ -54,7 +54,7 @@ import { trackEvent } from "@/lib/analytics";
 import { Disclaimer } from "@/components/Disclaimer";
 import { absoluteUrl } from "@/lib/site";
 import { getCourierAddressOptions } from "@/lib/address-options.functions";
-import { normalizedLocationKey } from "@/lib/locations";
+import { normalizedProviderLocalityKey, providerLocalityLabel } from "@/lib/locations";
 
 const CANONICAL_ZONES: CanonicalZone[] = [
   "INSIDE_DHAKA",
@@ -77,13 +77,13 @@ const emptyRow = (): ParcelRow => ({ weight: "", cod: "" });
 export const Route = createFileRoute("/compare")({
   head: () => ({
     meta: [
-      { title: "Compare courier rates — CourierWise" },
+      { title: "Compare courier rates: CourierWise" },
       {
         name: "description",
         content:
           "Enter pickup, destination, weight, and COD amount to compare current live courier quotes and official rate-card references.",
       },
-      { property: "og:title", content: "Compare courier rates — CourierWise" },
+      { property: "og:title", content: "Compare courier rates: CourierWise" },
       {
         property: "og:description",
         content:
@@ -158,10 +158,10 @@ function ComparePage() {
       return;
     }
     const pickupAreaIsKnown = pickupAddressOptions.data?.options.some(
-      (option) => normalizedLocationKey(option.name) === normalizedLocationKey(pickupArea),
+      (option) => normalizedProviderLocalityKey(option.name, pickup) === normalizedProviderLocalityKey(pickupArea, pickup),
     );
     const destinationAreaIsKnown = destinationAddressOptions.data?.options.some(
-      (option) => normalizedLocationKey(option.name) === normalizedLocationKey(destinationArea),
+      (option) => normalizedProviderLocalityKey(option.name, destination) === normalizedProviderLocalityKey(destinationArea, destination),
     );
     if (!pickupAreaIsKnown || !destinationAreaIsKnown) {
       toast.error("Choose an exact pickup and delivery area from the suggestions.");
@@ -194,7 +194,7 @@ function ComparePage() {
 
   return (
     <div className="min-h-dvh bg-background">
-      <header className="mx-auto flex max-w-3xl items-center gap-3 px-4 py-4 sm:px-6">
+      <header className="mx-auto flex max-w-4xl items-center gap-3 px-4 py-4 sm:px-6">
         <Link to="/">
           <Button variant="ghost" size="icon" aria-label="Back to home">
             <ArrowLeft className="h-5 w-5" aria-hidden="true" />
@@ -206,8 +206,8 @@ function ComparePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 pb-28 sm:px-6 sm:pb-16">
-        <section className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
+      <main className="mx-auto max-w-4xl px-4 pb-28 sm:px-6 sm:pb-16">
+        <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-md shadow-foreground/5 sm:p-8">
           <div className="max-w-xl">
             <p className="text-xs font-semibold uppercase text-primary">Quote details</p>
             <h2 className="mt-2 text-2xl font-bold tracking-tight">
@@ -229,7 +229,7 @@ function ComparePage() {
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field id="cmp-pickup" label="Pickup city">
                   <Select value={pickup} onValueChange={(value) => { setPickup(value); setPickupArea(""); }}>
-                    <SelectTrigger id="cmp-pickup" className="h-11"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="cmp-pickup" className="h-12"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {CITIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                     </SelectContent>
@@ -237,7 +237,7 @@ function ComparePage() {
                 </Field>
                 <Field id="cmp-destination" label="Destination city">
                   <Select value={destination} onValueChange={(value) => { setDestination(value); setDestinationArea(""); }}>
-                    <SelectTrigger id="cmp-destination" className="h-11"><SelectValue /></SelectTrigger>
+                    <SelectTrigger id="cmp-destination" className="h-12"><SelectValue /></SelectTrigger>
                     <SelectContent>
                       {CITIES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                     </SelectContent>
@@ -254,11 +254,13 @@ function ComparePage() {
                 <Field id="cmp-pickup-area" label="Pickup area / thana">
                   <Input
                     id="cmp-pickup-area"
+                    className="h-12"
                     list="cmp-pickup-area-options"
                     autoComplete="off"
                     placeholder={pickupAddressOptions.isLoading ? "Loading courier areas…" : "Choose an exact area"}
                     value={pickupArea}
                     onChange={(event) => setPickupArea(event.target.value)}
+                    onBlur={(event) => setPickupArea(providerLocalityLabel(event.target.value, pickup))}
                     aria-describedby="cmp-area-help"
                   />
                   <datalist id="cmp-pickup-area-options">
@@ -274,11 +276,13 @@ function ComparePage() {
                 <Field id="cmp-destination-area" label="Delivery area / thana">
                   <Input
                     id="cmp-destination-area"
+                    className="h-12"
                     list="cmp-destination-area-options"
                     autoComplete="off"
                     placeholder={destinationAddressOptions.isLoading ? "Loading courier areas…" : "Choose an exact area"}
                     value={destinationArea}
                     onChange={(event) => setDestinationArea(event.target.value)}
+                    onBlur={(event) => setDestinationArea(providerLocalityLabel(event.target.value, destination))}
                     aria-describedby="cmp-area-help"
                   />
                   <datalist id="cmp-destination-area-options">
@@ -329,7 +333,7 @@ function ComparePage() {
                       value={canonicalZone}
                       onValueChange={(v) => setCanonicalZone(v as CanonicalZone)}
                     >
-                      <SelectTrigger id="cmp-zone" className="h-11"><SelectValue /></SelectTrigger>
+                      <SelectTrigger id="cmp-zone" className="h-12"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {CANONICAL_ZONES.map((z) => (
                           <SelectItem key={z} value={z}>{CANONICAL_ZONE_LABELS[z]}</SelectItem>
@@ -365,7 +369,7 @@ function ComparePage() {
                       <Field id="cmp-weight" label="Parcel weight (kg)">
                         <Input
                           id="cmp-weight"
-                          className="h-11"
+                          className="h-12"
                           type="number"
                           inputMode="decimal"
                           min="0"
@@ -379,7 +383,7 @@ function ComparePage() {
                       <Field id="cmp-cod" label="COD amount (BDT)">
                         <Input
                           id="cmp-cod"
-                          className="h-11"
+                          className="h-12"
                           type="number"
                           inputMode="numeric"
                           min="0"
@@ -401,7 +405,7 @@ function ComparePage() {
                     <Field id="cmp-product-type" label="Product type (optional)">
                       <Input
                         id="cmp-product-type"
-                        className="h-11"
+                        className="h-12"
                         value={productType}
                         onChange={(e) => setProductType(e.target.value)}
                         placeholder="e.g. Clothing, Electronics"
@@ -416,7 +420,7 @@ function ComparePage() {
                     </Button>
                   </div>
 
-                  <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-4 py-3 backdrop-blur sm:hidden">
+                  <div className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-4 pt-3 pb-[calc(env(safe-area-inset-bottom)+0.75rem)] backdrop-blur sm:hidden">
                     <Button type="submit" size="lg" className="h-12 w-full text-base">
                       <Calculator className="h-5 w-5" aria-hidden="true" />
                       Compare rates
@@ -549,7 +553,7 @@ function BulkParcelMode({
       toast.error(
         `${invalidNonEmpty.length} row${
           invalidNonEmpty.length > 1 ? "s" : ""
-        } invalid — weight must be 0.1–50 kg and COD must be 0–100,000.`
+        } invalid: weight must be 0.1-50 kg and COD must be 0-100,000.`
       );
       return;
     }
@@ -772,7 +776,7 @@ function BulkResults({
       const url = typeof window !== "undefined" ? window.location.href : "";
       const header = `CourierWise Bulk Quote\n\n${rows.length} parcels\n${pickup} → ${destination}`;
       const lines = couriers
-        .map((c) => `${c} — ৳${totals[c].toFixed(0)}`)
+        .map((c) => `${c}: ৳${totals[c].toFixed(0)}`)
         .join("\n");
       const savingsLines =
         cheapest && couriers.length > 1

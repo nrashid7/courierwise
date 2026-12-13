@@ -38,7 +38,7 @@
 :root {
   --radius: 0.625rem;
 
-  --background: oklch(0.985 0.006 105);
+  --background: oklch(0.978 0.006 240);
   --foreground: oklch(0.18 0.025 240);
 
   --card: oklch(1 0 0);
@@ -50,10 +50,10 @@
   --primary: oklch(0.49 0.145 155);
   --primary-foreground: oklch(0.99 0.004 105);
 
-  --secondary: oklch(0.955 0.018 105);
+  --secondary: oklch(0.955 0.012 240);
   --secondary-foreground: oklch(0.24 0.035 240);
 
-  --muted: oklch(0.95 0.012 240);
+  --muted: oklch(0.948 0.01 240);
   --muted-foreground: oklch(0.47 0.025 240);
 
   --accent: oklch(0.93 0.045 155);
@@ -120,18 +120,15 @@
 
   body {
     min-width: 320px;
-    background:
-      radial-gradient(circle at 12% 0%, oklch(0.94 0.05 155 / 42%), transparent 28rem),
-      linear-gradient(180deg, oklch(0.99 0.006 105), var(--color-background) 24rem);
+    background: var(--color-background);
     color: var(--color-foreground);
+    font-family: ui-sans-serif, system-ui, "Segoe UI", sans-serif;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
   .dark body {
-    background:
-      radial-gradient(circle at 12% 0%, oklch(0.32 0.08 155 / 38%), transparent 28rem),
-      linear-gradient(180deg, oklch(0.18 0.026 240), var(--color-background) 24rem);
+    background: var(--color-background);
   }
 
   :focus-visible {

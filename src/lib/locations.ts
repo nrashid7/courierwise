@@ -154,3 +154,17 @@ export function carrierDistrictName(value: string): string {
 export function normalizedLocationKey(value: string): string {
   return normalizeLocation(value);
 }
+
+/** Treat a provider label suffixed with the selected district as the same locality. */
+export function providerLocalityLabel(value: string, district: string): string {
+  const trimmed = value.trim();
+  const suffix = trimmed.match(/\s*\(([^()]*)\)\s*$/);
+  const canonicalDistrict = findLocation(district)?.name ?? district;
+  return suffix && normalizedLocationKey(suffix[1]) === normalizedLocationKey(canonicalDistrict)
+    ? trimmed.slice(0, suffix.index).trim()
+    : trimmed;
+}
+
+export function normalizedProviderLocalityKey(value: string, district: string): string {
+  return normalizedLocationKey(providerLocalityLabel(value, district));
+}
